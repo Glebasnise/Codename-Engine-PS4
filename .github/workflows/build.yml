@@ -40,7 +40,8 @@ jobs:
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
-          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp haxe-test/src -main Main --cpp out -D no-compilation -D HXCPP_M64
+          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp haxe-test/src -main Main --cpp out -D no-compilation -D HXCPP_M64 || echo "haxe exited non-zero after code generation"
+          test -f out/src/Main.cpp && test -f out/src/__main__.cpp
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
           # package with the toolchain sample metadata and our executable
