@@ -43,19 +43,22 @@ jobs:
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
-          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp haxe-test/src -cp hsi -main Main --cpp out -D no-compilation -D HXCPP_M64 || echo "haxe exited non-zero after code generation"
+          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp haxe-gpu/src -cp hsi -main Main --cpp out -D no-compilation -D HXCPP_M64 || echo "haxe exited non-zero after code generation"
           test -f out/src/Main.cpp && test -f out/src/__main__.cpp
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
+          SAMPLE="$OO_PS4_TOOLCHAIN/samples/piglet"
+          export EXTRA_LIBS="-lSceSystemService -lScePigletv2VSH" PAID=0x3800000000000035
+          export AUTHINFO=$(sed -n 's/^AUTHINFO *:= *"\(.*\)"/\1/p' "$SAMPLE/Makefile")
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
           # package with the toolchain sample metadata and our executable
-          cp -r "$OO_PS4_TOOLCHAIN/samples/SDL2" pkg
-          rm -rf pkg/assets pkg/video.mp4
+          cp -r "$SAMPLE" pkg
+          rm -rf pkg/assets
           cp out/eboot.bin pkg/eboot.bin
-          sed -i 's/OpenOrbis SDL Sample/Codename PS4 Mod Test/' pkg/Makefile
+          sed -i 's/OpenOrbis Piglet Sample/Codename PS4 GPU Test/' pkg/Makefile
           make -C pkg -o eboot.bin
-          cp pkg/*.pkg codename-mod-test.pkg
+          cp pkg/*.pkg codename-gpu-test.pkg
 
       - name: Publish pkg
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "test-${{ github.run_number }}" codename-mod-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Mod loading test"
+        run: gh release create "test-${{ github.run_number }}" codename-gpu-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "GPU test"
