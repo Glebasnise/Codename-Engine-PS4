@@ -12,5 +12,5 @@ done
 
 [ $FAILED = 0 ] || { grep error: $O/err.log | head -40; exit 1; }
 clang --target=x86_64-pc-freebsd12-elf -fPIC -c -o $O/obj/stubs.o $C/stubs.c || exit 1
-ld.lld $O/obj/*.o -o $O/app.elf -m elf_x86_64 -pie --script $T/link.x --eh-frame-hdr -L$T/lib -lc -lkernel -lc++ -lSceNet $T/lib/crt1.o || exit 1
+ld.lld $O/obj/*.o -o $O/app.elf -m elf_x86_64 -pie --script $T/link.x --eh-frame-hdr -L$T/lib -lc -lkernel -lc++ -lSceNet -lSceUserService -lSceVideoOut -lSceAudioOut -lScePad -lSceSysmodule -lSceFreeType -lSDL2 $T/lib/crt1.o || exit 1
 OO_PS4_TOOLCHAIN=$T $T/bin/linux/create-fself -in=$O/app.elf -out=$O/app.oelf --eboot $O/eboot.bin --paid 0x3800000000000011

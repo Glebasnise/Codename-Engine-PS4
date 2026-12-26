@@ -45,13 +45,14 @@ jobs:
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
           # package with the toolchain sample metadata and our executable
-          cp -r "$OO_PS4_TOOLCHAIN/samples/hello_world" pkg
+          cp -r "$OO_PS4_TOOLCHAIN/samples/SDL2" pkg
+          rm -rf pkg/assets pkg/video.mp4
           cp out/eboot.bin pkg/eboot.bin
-          sed -i 's/OpenOrbis Hello World Sample/Codename PS4 Haxe Test/' pkg/Makefile
+          sed -i 's/OpenOrbis SDL Sample/Codename PS4 Input Test/' pkg/Makefile
           make -C pkg -o eboot.bin
-          cp pkg/*.pkg codename-haxe-test.pkg
+          cp pkg/*.pkg codename-input-test.pkg
 
       - name: Publish pkg
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "test-${{ github.run_number }}" codename-haxe-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Haxe test build"
+        run: gh release create "test-${{ github.run_number }}" codename-input-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Picture and gamepad test"
