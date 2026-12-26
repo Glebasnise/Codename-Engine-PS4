@@ -28,20 +28,29 @@ jobs:
           ROOT=$(dirname "$(find "$PWD/sdk" -name link.x | head -n1)")
           echo "OO_PS4_TOOLCHAIN=$ROOT" >> "$GITHUB_ENV"
 
+      - name: Get Haxe and hxcpp
+        run: |
+          mkdir haxe
+          curl -sSL https://github.com/HaxeFoundation/haxe/releases/download/4.3.6/haxe-4.3.6-linux64.tar.gz | tar -xz -C haxe --strip-components=1
+          git init -q hxcpp
+          git -C hxcpp fetch -q --depth 1 https://github.com/HaxeFoundation/hxcpp 02f2de68ad5746a88bd51f1aea122bf6f278b866
+          git -C hxcpp checkout -q FETCH_HEAD
+
       - name: Build pkg
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
-          SAMPLE="$OO_PS4_TOOLCHAIN/samples/hello_world"
-          cp -r "$SAMPLE" hello_world   # folder name must match the source folder
-          rm -f hello_world/hello_world/*.c*
-          cp test/main.c hello_world/hello_world/main.c
-          sed -i 's/-lc++//; s/OpenOrbis Hello World Sample/Codename PS4 Test/' hello_world/Makefile
+          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp haxe-test/src -main Main --cpp out -D no-compilation -D HXCPP_M64
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
-          make -C hello_world
-          cp hello_world/*.pkg codename-test.pkg
+          bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
+          # package with the toolchain sample metadata and our executable
+          cp -r "$OO_PS4_TOOLCHAIN/samples/hello_world" pkg
+          cp out/eboot.bin pkg/eboot.bin
+          sed -i 's/OpenOrbis Hello World Sample/Codename PS4 Haxe Test/' pkg/Makefile
+          make -C pkg -o eboot.bin
+          cp pkg/*.pkg codename-haxe-test.pkg
 
       - name: Publish pkg
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "test-${{ github.run_number }}" codename-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Test build"
+        run: gh release create "test-${{ github.run_number }}" codename-haxe-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Haxe test build"
