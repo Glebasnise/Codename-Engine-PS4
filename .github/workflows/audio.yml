@@ -1,4 +1,4 @@
-name: Build audio libraries
+name: Build libraries
 on:
   push:
     paths: ['deps/**', '.github/workflows/audio.yml']
@@ -19,6 +19,13 @@ jobs:
           for f in dl/*.tar.gz; do tar -xzf "$f" -C sdk; done
           echo "OO_PS4_TOOLCHAIN=$(dirname "$(find "$PWD/sdk" -name link.x | head -n1)")" >> "$GITHUB_ENV"
       - run: bash deps/build-audio.sh audio
+      - name: Build Lime native library
+        run: |
+          git init -q hxcpp
+          git -C hxcpp fetch -q --depth 1 https://github.com/HaxeFoundation/hxcpp 02f2de68ad5746a88bd51f1aea122bf6f278b866
+          git -C hxcpp checkout -q FETCH_HEAD
+          sudo apt-get install -y llvm
+          HXCPP="$PWD/hxcpp" bash deps/build-lime.sh audio
       - name: Link test
         run: |
           T="$OO_PS4_TOOLCHAIN"
@@ -27,7 +34,7 @@ jobs:
           ld.lld lt.o stubs.o -o lt.elf -m elf_x86_64 -pie --script $T/link.x --eh-frame-hdr -Laudio/lib -L$T/lib -lopenal -lvorbisfile -lvorbis -logg -lSDL2 -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lSceAudioOut -lScePad -lSceSysmodule -lSceFreeType $T/lib/crt1.o
       - uses: actions/upload-artifact@v4
         with:
-          name: ps4-audio-libs
+          name: ps4-libs
           path: |
             audio/lib/*.a
             audio/include

@@ -1,0 +1,28 @@
+#!/bin/bash
+# Compiles the native part of official Lime 8.2.2 (SDL2) for PS4 into $1/lib/liblime.a.
+# Run deps/build-audio.sh into the same folder first.
+# Needs OO_PS4_TOOLCHAIN and HXCPP (path to hxcpp).
+# File dialogs are left out: the console has none.
+set -e
+: "${OO_PS4_TOOLCHAIN:?}" "${HXCPP:?}"
+T=$OO_PS4_TOOLCHAIN; D=$(cd "$(dirname "$0")" && pwd); O=$(cd "$1" && pwd); W=$O/work; mkdir -p $W/obj
+get() { git init -q $W/$1; git -C $W/$1 fetch -q --depth 1 https://github.com/$2 $3; git -C $W/$1 checkout -q FETCH_HEAD; }
+get lime openfl/lime cad525da567814e31e06a87a2bfe9de4d6a826a3
+get zlib madler/zlib 3a4e51569cbdf19726935cd308e69d395d051935
+get hashlink HaxeFoundation/hashlink cfe0800ed6fc7c94810cc9dea067994f55c1607c
+
+cmake -S $W/zlib -B $W/b-zlib -DCMAKE_TOOLCHAIN_FILE=$D/ps4.cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build $W/b-zlib -j4 --target zlibstatic
+cp $W/b-zlib/libz.a $O/lib/
+cp $W/zlib/zlib.h $W/b-zlib/zconf.h $O/include/
+
+F="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -fexceptions -fcxx-exceptions -std=c++11 -c -isysroot $T -isystem $T/include/c++/v1 -isystem $T/include -I$T/include/SDL2 -Iinclude -I$HXCPP/include -I$O/include -I$W/hashlink/src -I$D/../compat -D_GNU_SOURCE -D_BSD_SOURCE -DHXCPP_M64 -DHXCPP_VISIT_ALLOCS -DHXCPP_API_LEVEL=430 -DHX_LINUX -DSTATIC_LINK -DLIME_SDL -DLIME_OGG -DLIME_VORBIS -DLIME_OPENAL -DLIME_ZLIB -DAL_LIBTYPE_STATIC -DHAVE_STDIO_H -D__NFDBITS=NFDBITS -w"
+cd $W/lime/project
+for s in src/ExternalInterface.cpp src/backend/sdl/*.cpp src/bindings/{openal,vorbis}/*.cpp src/graphics/{Image,ImageBuffer}.cpp \
+  src/graphics/utils/*.cpp src/math/*.cpp src/math/color/*.cpp src/media/codecs/vorbis/*.cpp \
+  src/system/{CFFI,CFFIPointer,Clipboard,DisplayMode,Mutex,System,ValuePointer}.cpp src/ui/{Cursor,Gamepad,Joystick,KeyCode,Touch}.cpp \
+  src/utils/*.cpp src/utils/compress/Zlib.cpp src/events/*.cpp; do
+  [ -f $s ] || continue
+  clang++ $F '-DSDL_HINT_MOUSE_TOUCH_EVENTS="SDL_MOUSE_TOUCH_EVENTS"' -o $W/obj/$(echo $s | tr / _).o $s
+done
+llvm-ar rcs $O/lib/liblime.a $W/obj/*.o
