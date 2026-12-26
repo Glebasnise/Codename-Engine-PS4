@@ -1,0 +1,47 @@
+name: Build PS4 test
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install compiler and libssl 1.1 (needed by PkgTool)
+        run: |
+          echo "deb http://security.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal.list
+          sudo apt-get update
+          sudo apt-get install -y clang lld libssl1.1
+
+      - name: Get OpenOrbis toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir sdk
+          gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain -p '*.tar.gz' -D dl
+          for f in dl/*.tar.gz; do tar -xzf "$f" -C sdk; done
+          ROOT=$(dirname "$(find "$PWD/sdk" -name link.x | head -n1)")
+          echo "OO_PS4_TOOLCHAIN=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Build pkg
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+        run: |
+          SAMPLE="$OO_PS4_TOOLCHAIN/samples/hello_world"
+          cp -r "$SAMPLE" hello_world   # folder name must match the source folder
+          rm -f hello_world/hello_world/*.c*
+          cp test/main.c hello_world/hello_world/main.c
+          sed -i 's/-lc++//; s/OpenOrbis Hello World Sample/Codename PS4 Test/' hello_world/Makefile
+          chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
+          make -C hello_world
+          cp hello_world/*.pkg codename-test.pkg
+
+      - name: Publish pkg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "test-${{ github.run_number }}" codename-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Test build"
