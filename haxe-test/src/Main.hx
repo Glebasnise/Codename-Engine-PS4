@@ -1,12 +1,40 @@
-// Test 2: picture on screen + gamepad. Game logic is Haxe, SDL2 is called through C++ helpers.
+// Test 3: picture, gamepad and sound. Game logic is Haxe, SDL2 is called through C++ helpers.
 @:cppFileCode('
 #include <string.h>
+#include <math.h>
 #include <SDL2/SDL.h>
 #include <orbis/libkernel.h>
 
 static SDL_Window* gWindow = NULL;
 static SDL_Renderer* gRenderer = NULL;
 static SDL_Joystick* gPad = NULL;
+static SDL_AudioDeviceID gAudio = 0;
+
+static bool ps4AudioInit() {
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return false;
+    SDL_AudioSpec want, have;
+    SDL_zero(want);
+    want.freq = 48000;
+    want.format = AUDIO_S16SYS;
+    want.channels = 2;
+    want.samples = 512;
+    gAudio = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (!gAudio) return false;
+    SDL_PauseAudioDevice(gAudio, 0);
+    return true;
+}
+
+// Queues a short sine beep (150 ms) that fades out
+static void ps4Beep(double freq) {
+    static Sint16 buf[7200 * 2];
+    if (!gAudio) return;
+    for (int i = 0; i < 7200; i++) {
+        Sint16 v = (Sint16)(sin(6.283185307179586 * freq * i / 48000.0) * 9000.0 * (1.0 - i / 7200.0));
+        buf[i * 2] = v;
+        buf[i * 2 + 1] = v;
+    }
+    SDL_QueueAudio(gAudio, buf, sizeof(buf));
+}
 
 static void ps4Notify(const char* text) {
     OrbisNotificationRequest req;
@@ -41,10 +69,6 @@ static void ps4Present() { SDL_UpdateWindowSurface(gWindow); SDL_Delay(16); }
 ')
 class Main {
     // Button numbers of the PS4 SDL2 port
-    static inline var CROSS = 0;
-    static inline var CIRCLE = 1;
-    static inline var SQUARE = 2;
-    static inline var TRIANGLE = 3;
     static inline var UP = 13;
     static inline var DOWN = 14;
     static inline var LEFT = 15;
@@ -54,8 +78,11 @@ class Main {
 
     static function axis(i:Int):Float {
         var value:Float = untyped __cpp__("ps4Axis({0})", i);
-        return Math.abs(value) < 0.15 ? 0 : value;
+        return Math.abs(value) < 0.3 ? 0 : value; // dead zone for stick drift
     }
+
+    static function beep(freq:Float)
+        untyped __cpp__("ps4Beep({0})", freq);
 
     static function rect(x:Int, y:Int, w:Int, h:Int, color:Int)
         untyped __cpp__("ps4Rect({0}, {1}, {2}, {3}, {4}, {5}, {6})", x, y, w, h,
@@ -69,11 +96,21 @@ class Main {
             while (true) untyped __cpp__("sceKernelUsleep(1000000)");
         }
 
+        if (untyped __cpp__("!ps4AudioInit()")) {
+            var error:String = untyped __cpp__("::String(SDL_GetError())");
+            untyped __cpp__("ps4Notify({0}.utf8_str())", "Audio error: " + error);
+        } else {
+            for (note in [523.25, 659.25, 783.99]) beep(note); // start-up melody
+        }
+
         var size = 160;
         var x = 880.0;
         var y = 460.0;
         var color = 0xFFFFFF;
         var frame = 0;
+        var colors = [0x4080FF, 0xFF4040, 0xFF60D0, 0x40E070]; // cross, circle, square, triangle
+        var notes = [261.63, 329.63, 392.0, 523.25];
+        var held = [false, false, false, false];
 
         while (true) {
             untyped __cpp__("ps4Poll()");
@@ -83,10 +120,15 @@ class Main {
             x = Math.max(0, Math.min(1920 - size, x + dx * 14));
             y = Math.max(0, Math.min(1080 - size, y + dy * 14));
 
-            if (button(CROSS)) color = 0x4080FF;
-            if (button(CIRCLE)) color = 0xFF4040;
-            if (button(SQUARE)) color = 0xFF60D0;
-            if (button(TRIANGLE)) color = 0x40E070;
+            // One beep per press, like the four arrows of a rhythm game
+            for (i in 0...4) {
+                var down = button(i);
+                if (down && !held[i]) {
+                    color = colors[i];
+                    beep(notes[i]);
+                }
+                held[i] = down;
+            }
 
             rect(0, 0, 1920, 1080, 0x201030);
             rect((frame++ * 8) % 1920, 1040, 200, 20, 0xFFD040); // moves while the app is alive

@@ -48,11 +48,11 @@ jobs:
           cp -r "$OO_PS4_TOOLCHAIN/samples/SDL2" pkg
           rm -rf pkg/assets pkg/video.mp4
           cp out/eboot.bin pkg/eboot.bin
-          sed -i 's/OpenOrbis SDL Sample/Codename PS4 Input Test/' pkg/Makefile
+          sed -i 's/OpenOrbis SDL Sample/Codename PS4 Sound Test/' pkg/Makefile
           make -C pkg -o eboot.bin
-          cp pkg/*.pkg codename-input-test.pkg
+          cp pkg/*.pkg codename-sound-test.pkg
 
       - name: Publish pkg
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "test-${{ github.run_number }}" codename-input-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Picture and gamepad test"
+        run: gh release create "test-${{ github.run_number }}" codename-sound-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Sound test"
