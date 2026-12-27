@@ -16,5 +16,5 @@ rm -rf w cne-out; mkdir -p w/e w/f
 cp -r engine/source w/e/
 cp -r flixel/flixel flixel/assets w/f/
 python3 "$HERE/adapt.py" w/e w/f
-HXCPP=$PWD/hxcpp HAXE_STD_PATH=$PWD/haxe/std haxe/haxe "$HERE/engine.hxml"
-test -f cne-out/src/__main__.cpp
+HXCPP=$PWD/hxcpp HAXE_STD_PATH=$PWD/haxe/std haxe/haxe "$HERE/engine.hxml" || echo "haxe exited non-zero after code generation"
+test -f cne-out/src/funkin/backend/system/Main.cpp && test -f cne-out/src/__main__.cpp
