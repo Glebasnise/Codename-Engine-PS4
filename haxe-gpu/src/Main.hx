@@ -77,7 +77,7 @@ static const char* gpuInit() {
     ps4Step("GPU 6: context created");
     eglSwapInterval(gDisplay, 0);
     ps4Step("GPU 6A: swap interval set");
-    sceSysmoduleLoadModuleInternal(0x80000010u);
+    ((int (*)(unsigned int))&sceSysmoduleLoadModuleInternal)(0x80000010u);
     sceSystemServiceHideSplashScreen();
     ps4Step("GPU 7: splash hidden");
     return NULL;
