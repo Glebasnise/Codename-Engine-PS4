@@ -22,7 +22,7 @@ done
 P=$H/project/thirdparty/pcre2-10.42/src
 for bits in 8 16; do
   for name in $(grep -o 'pcre2_[a-z0-9_]*\.c' $H/src/hx/libs/regexp/pcre2_sources.xml | sort -u); do
-    clang --target=x86_64-pc-freebsd12-elf -fPIC -c -isysroot $T -isystem $T/include -D_GNU_SOURCE -DHAVE_CONFIG_H -DPCRE2_CODE_UNIT_WIDTH=$bits -DSUPPORT_PCRE2_$bits -DPCRE2_STATIC -I$P -I$H/project/thirdparty/config -w -o $O/obj/pcre2_${bits}_${name%.c}.o $P/$name 2>>$O/err.log || { echo "FAIL $name"; FAILED=1; }
+    clang --target=x86_64-pc-freebsd12-elf -fPIC -c -isysroot $T -isystem $T/include -D_GNU_SOURCE -DHAVE_CONFIG_H -DPCRE2_CODE_UNIT_WIDTH=$bits -DSUPPORT_PCRE2_$bits -DSUPPORT_UNICODE -DPCRE2_STATIC -I$P -I$H/project/thirdparty/config -w -o $O/obj/pcre2_${bits}_${name%.c}.o $P/$name 2>>$O/err.log || { echo "FAIL $name"; FAILED=1; }
   done
 done
 
