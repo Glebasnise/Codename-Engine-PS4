@@ -48,6 +48,9 @@ method('int SDLWindow::GetHeight ()', 'return 1080;')
 method('int SDLWindow::GetWidth ()', 'return 1920;')
 method('double SDLWindow::GetScale ()', 'return 1;')
 method('SDLWindow::~SDLWindow ()', 'return;')
+# checkpoints inside the Haxe window setup, to find the crash
+method('const char* SDLWindow::GetContextType ()', 'diagStep ("PS4 W1: context type");')
+method('void SDLWindow::SetTextInputEnabled (bool enabled)', 'diagStep ("PS4 W2: text input");')
 
 # glShaderBinary is the only way to load shaders here; Lime compiles it out for GLES2
 g = 'graphics/opengl/OpenGLBindings.cpp'
