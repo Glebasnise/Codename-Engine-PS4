@@ -7,7 +7,15 @@ for s in $(find $O/src -name '*.cpp') $H/src/*.cpp $H/src/hx/*.cpp $H/src/hx/gc/
   [ -f $s ] || continue
   o=$O/obj/$(echo ${s#/} | tr / _).o
   X=; [ $(basename $s) = Sys.cpp ] && X=-DNEKO_BSD
-  clang++ $F $X -o $o $s 2>>$O/err.log || { echo "FAIL $s"; FAILED=1; }
+  src=$s
+  if [ $s = $H/src/hx/Lib.cpp ]; then
+    # Everything is linked statically on PS4: a primitive that is not registered is simply
+    # not built in (Cairo, curl, OpenGL, ...). Return null instead of looking for a module.
+    src=$O/Lib_ps4.cpp; X="-I$H/src/hx"
+    sed 's/^\( *\)hx::Throw(HX_CSTRING("Could not load module ")/\1if (sgRegisteredPrims) return 0;\n&/' $s > $src
+    grep -q 'if (sgRegisteredPrims) return 0;' $src || { echo "Lib.cpp patch failed"; exit 1; }
+  fi
+  clang++ $F $X -o $o $src 2>>$O/err.log || { echo "FAIL $s"; FAILED=1; }
 done
 
 # Regular expressions (PCRE2, used by EReg), 8 and 16 bit

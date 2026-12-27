@@ -6,6 +6,7 @@
 #include <string>
 #include <orbis/libkernel.h>
 #include <orbis/SystemService.h>
+#include <orbis/Sysmodule.h>
 #include <orbis/Pigletv2VSH.h>
 
 static EGLDisplay gDisplay;
@@ -74,7 +75,9 @@ static const char* gpuInit() {
     if (context == EGL_NO_CONTEXT) return "context";
     if (!eglMakeCurrent(gDisplay, gSurface, gSurface, context)) return "eglMakeCurrent";
     ps4Step("GPU 6: context created");
-    eglSwapInterval(gDisplay, 1);
+    eglSwapInterval(gDisplay, 0);
+    ps4Step("GPU 6A: swap interval set");
+    sceSysmoduleLoadModuleInternal(0x80000010u);
     sceSystemServiceHideSplashScreen();
     ps4Step("GPU 7: splash hidden");
     return NULL;
@@ -126,6 +129,7 @@ class Main {
             if (frame == 0) step("GPU 10: first frame on screen");
             if (frame == 120) notify("GPU 11: 120 frames, all good");
             frame++;
+            untyped __cpp__("sceKernelUsleep(16000)");
         }
     }
 }

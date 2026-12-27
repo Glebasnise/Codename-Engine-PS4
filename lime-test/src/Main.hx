@@ -10,6 +10,7 @@ import lime.ui.Joystick;
 #include <SDL2/SDL.h>
 #include <orbis/libkernel.h>
 #include <orbis/SystemService.h>
+#include <orbis/Sysmodule.h>
 
 static void ps4Notify(const char* text) {
     OrbisNotificationRequest req;
@@ -44,6 +45,7 @@ class Main extends Application {
     public function new() {
         super();
         step("LIME 3: application created");
+        untyped __cpp__("sceSysmoduleLoadModuleInternal(0x80000010u)");
         untyped __cpp__("sceSystemServiceHideSplashScreen()");
         AudioManager.init();
         step("LIME 4: audio started");
