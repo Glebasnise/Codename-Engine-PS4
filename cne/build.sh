@@ -1,0 +1,14 @@
+#!/bin/bash
+# Compiles and links the generated engine for PS4. usage: cne/build.sh TOOLCHAIN HXCPP LIBS
+# This only proves that everything links: the result is not a runnable package yet.
+set -e
+T=$1; H=$2; L=$3; HERE=$(cd "$(dirname "$0")" && pwd); O=$PWD/cne-out; mkdir -p $O/obj
+F="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -fexceptions -fcxx-exceptions -std=c++11 -c -isysroot $T -isystem $T/include/c++/v1 -isystem $T/include -I$H/include -D_GNU_SOURCE -D_BSD_SOURCE -DHXCPP_VISIT_ALLOCS -DHXCPP_M64 -DHXCPP_API_LEVEL=430 -DHX_SMART_STRINGS -w"
+# extra objects; build.sh links everything it finds in obj/
+clang++ $F -o $O/obj/ssl_stubs.o $HERE/ssl_stubs.cpp
+for s in $H/src/hx/zip/Zip.cpp $H/src/hx/zip/zlib/*.cpp; do
+  clang++ $F -I$L/include -I$H/src/hx/zip -I$H/src/hx/zip/zlib -o $O/obj/zip_$(basename $s .cpp).o $s
+done
+clang++ $F -I$L/work/ps4gl/include -o $O/diag.o $HERE/../compat/diag.cpp
+export EXTRA_LIBS="-L$L/lib --whole-archive -llime --no-whole-archive -lvorbisfile -lvorbis -logg -lz -lSceSystemService -lSceSysmodule -lSceGnmDriver -lSceVideoOut -lSceAudioOut $O/diag.o"
+bash $HERE/../build.sh $T $H $O
