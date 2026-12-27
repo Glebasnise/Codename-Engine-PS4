@@ -12,8 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Apply the shader patch
-        run: git apply --exclude=.github/workflows/build.yml ps4-shaders.patch
+      - name: Apply patches
+        run: |
+          for p in ps4-shaders.patch ps4-flixel.patch; do git apply --exclude=.github/workflows/build.yml $p; done
 
       - name: Install compiler and libssl 1.1 (needed by PkgTool)
         run: |
@@ -51,25 +52,27 @@ jobs:
           git -C lime checkout -q FETCH_HEAD
           python3 compat/patch-lime-gl-ps4.py lime
 
+      - name: Get Codename's OpenFL and Flixel (as of Codename Engine 1.0.1)
+        run: |
+          get() { git init -q $1; git -C $1 fetch -q --depth 1 https://github.com/$2 $3; git -C $1 checkout -q FETCH_HEAD; }
+          get openfl CodenameCrew/cne-openfl d97b17208de04d6a124f8f939457a4346ed204b3
+          get flixel CodenameCrew/cne-flixel 38c0f548e678714b2885f710c2b4454fa2ce7058
+
       - name: Build pkg
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
-          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp lime-test/src -cp lime/src -main Main --cpp out \
-            -D no-compilation -D HXCPP_M64 -D native -D lime -D lime-cffi -D lime-native -D lime-openal -D lime-vorbis -D lime-opengles -D static_link \
-            --macro "lime._internal.macros.DefineMacro.run()" || echo "haxe exited non-zero after code generation"
-          test -f out/src/Main.cpp && test -f out/src/__main__.cpp
+          bash flixel-test/generate.sh
           clang++ --target=x86_64-pc-freebsd12-elf -fPIC -c -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include/c++/v1" -isystem "$OO_PS4_TOOLCHAIN/include" -I"$PWD/libs/work/ps4gl/include" -D_GNU_SOURCE -o diag.o compat/diag.cpp
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           export EXTRA_LIBS="-L$PWD/libs/lib --whole-archive -llime --no-whole-archive -lvorbisfile -lvorbis -logg -lz -lSceSystemService -lSceSysmodule -lSceGnmDriver -lSceVideoOut -lSceAudioOut $PWD/diag.o"
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
-          # package with PS4GL_GNM's packer: it handles several asset folders
-          mkdir -p shaders
-          python3 compat/make-shaders.py libs/work/ps4gl shaders $(find lime-test/shaders compat/gl-shaders -name '*.vert' -o -name '*.frag' 2>/dev/null)
+          # shaders: OpenFL's and Flixel's, taken from the generated C++
+          python3 compat/extract-shaders.py out glsl
+          python3 compat/make-shaders.py libs/work/ps4gl shaders glsl/* $(find compat/gl-shaders -name '*.vert' -o -name '*.frag' 2>/dev/null)
           ADD=""
-          for f in $(cd lime-test && find assets -type f); do ADD="$ADD --add lime-test/$f=$f"; done
           for f in shaders/*.sb; do ADD="$ADD --add $f=assets/$f"; done
-          for f in tex.vert tex.frag; do ADD="$ADD --add lime-test/shaders/$f=assets/shaders/$f"; done
+          # package with PS4GL_GNM's packer: it handles several asset folders
           python3 libs/work/ps4gl/tools/mkpkg.py out/app.elf --title "Codename PS4" --title-id BREW00090 --icon branding/icon0.png -o pkgout $ADD
           cp pkgout/*.pkg codename-ps4.pkg
 
@@ -90,4 +93,4 @@ jobs:
           name: pkg
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "app-${{ github.run_number }}" codename-ps4.pkg -R "${{ github.repository }}" --title "Codename PS4 ${{ github.run_number }}" --notes "Lime on PS4GL_GNM with FunkinNative audio"
+        run: gh release create "app-${{ github.run_number }}" codename-ps4.pkg -R "${{ github.repository }}" --title "Codename PS4 ${{ github.run_number }}" --notes "HaxeFlixel test on PS4"
