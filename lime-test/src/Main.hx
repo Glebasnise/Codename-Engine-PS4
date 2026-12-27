@@ -132,8 +132,10 @@ class Main extends Application {
     }
 
     static function main() {
+        step("PS4 H1: main started");
         var app = new Main();
         app.createWindow({title: "Codename", width: 1920, height: 1080, context: {hardware: true}});
+        step("PS4 H2: window ready");
         app.exec();
         while (true) untyped __cpp__("sceKernelUsleep(1000000)");
     }
