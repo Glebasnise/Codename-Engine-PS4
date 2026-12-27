@@ -55,9 +55,7 @@ jobs:
             -D no-compilation -D HXCPP_M64 -D native -D lime -D lime-cffi -D lime-native -D lime-openal -D lime-vorbis -D static_link \
             --macro "lime._internal.macros.DefineMacro.run()" || echo "haxe exited non-zero after code generation"
           test -f out/src/Main.cpp && test -f out/src/__main__.cpp
-          # startup diagnostics: report each stage of the Haxe runtime start
-          sed -i 's/^void __hxcpp_lib_main() {/extern "C" void diagStep(const char*);\nvoid __hxcpp_lib_main() {\n\tdiagStep("LIME 1B: main entered");/; s/^\t::hx::Boot();/\t::hx::Boot();\n\tdiagStep("LIME 1C: runtime ready");/; s/^\t__boot_all();/\t__boot_all();\n\tdiagStep("LIME 1D: classes ready");/' out/src/__main__.cpp
-          grep -c diagStep out/src/__main__.cpp
+          python3 compat/patch-main-diag.py hxcpp out/src/__main__.cpp
           clang++ --target=x86_64-pc-freebsd12-elf -fPIC -c -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include/c++/v1" -isystem "$OO_PS4_TOOLCHAIN/include" -o diag.o compat/diag.cpp
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           export EXTRA_LIBS="-L$PWD/libs/lib --whole-archive -llime --no-whole-archive -lopenal -lvorbisfile -lvorbis -logg -lz -lSceSystemService $PWD/diag.o"
@@ -67,6 +65,7 @@ jobs:
           rm -rf pkg/assets pkg/video.mp4
           cp -r lime-test/assets pkg/assets
           cp out/eboot.bin pkg/eboot.bin
+          cp branding/icon0.png pkg/sce_sys/icon0.png
           sed -i 's/OpenOrbis SDL Sample/Codename PS4 Lime Test/' pkg/Makefile
           make -C pkg -o eboot.bin
           cp pkg/*.pkg codename-lime-test.pkg
@@ -84,6 +83,7 @@ jobs:
           cp -r "$SAMPLE" pkg-gpu
           rm -rf pkg-gpu/assets
           cp out-gpu/eboot.bin pkg-gpu/eboot.bin
+          cp branding/icon0.png pkg-gpu/sce_sys/icon0.png
           sed -i 's/OpenOrbis Piglet Sample/Codename PS4 GPU Test/' pkg-gpu/Makefile
           make -C pkg-gpu -o eboot.bin
           cp pkg-gpu/*.pkg codename-gpu-steps.pkg
