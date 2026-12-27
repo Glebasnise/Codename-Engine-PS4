@@ -46,6 +46,7 @@ jobs:
           git init -q lime
           git -C lime fetch -q --depth 1 https://github.com/openfl/lime cad525da567814e31e06a87a2bfe9de4d6a826a3
           git -C lime checkout -q FETCH_HEAD
+          python3 compat/patch-audio-diag.py lime
 
       - name: Build pkg
         env:
