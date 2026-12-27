@@ -62,10 +62,19 @@ class Main extends Application {
         music = new AudioSource(buffer);
         beep = new AudioSource(click);
         music.play();
-        notify("Lime OK. Playing " + path);
+        step("Lime OK. Playing " + path);
 
         Joystick.onConnect.add(connect);
+        step("LIME 6: gamepad events hooked");
         for (joystick in Joystick.devices) connect(joystick);
+        step("LIME 7: constructor done");
+    }
+
+    var frames = 0;
+
+    override public function update(deltaTime:Int) {
+        if (frames == 0) step("LIME 9: main loop running");
+        if (++frames == 300) notify("LIME 10: still alive");
     }
 
     function connect(joystick:Joystick) {
@@ -82,7 +91,9 @@ class Main extends Application {
     static function main() {
         step("LIME 2: main");
         var app = new Main();
+        step("LIME 8: entering main loop");
         app.exec();
+        notify("LIME: main loop ended");
         while (true) untyped __cpp__("sceKernelUsleep(1000000)");
     }
 }
