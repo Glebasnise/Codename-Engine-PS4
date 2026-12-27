@@ -16,6 +16,7 @@ def patch(path, anchor, add, before=False):
 w = 'backend/sdl/SDLWindow.cpp'
 patch(w, 'namespace lime {', '''#include "ps4gl.h"
 extern "C" void diagStep(const char*);
+extern "C" void diagDraw();
 static char ps4LastLog[256] = "driver gave no message";
 static void ps4Log (const char* text) { snprintf (ps4LastLog, sizeof (ps4LastLog), "%s", text); diagStep (text); }
 
@@ -42,7 +43,7 @@ def method(signature, body):
     patch(w, signature + ' {\n', '\n\t\t#ifdef LIME_PS4\n\t\t' + body + '\n\t\t#endif\n')
 
 
-method('void SDLWindow::ContextFlip ()', 'if (context) ps4glSwapBuffers (); return;')
+method('void SDLWindow::ContextFlip ()', 'if (context) { diagDraw (); ps4glSwapBuffers (); } return;')
 method('void SDLWindow::ContextMakeCurrent ()', 'return;')
 method('int SDLWindow::GetHeight ()', 'return 1080;')
 method('int SDLWindow::GetWidth ()', 'return 1920;')

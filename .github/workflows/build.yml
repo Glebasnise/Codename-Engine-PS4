@@ -46,7 +46,6 @@ jobs:
           git init -q lime
           git -C lime fetch -q --depth 1 https://github.com/openfl/lime cad525da567814e31e06a87a2bfe9de4d6a826a3
           git -C lime checkout -q FETCH_HEAD
-          python3 compat/patch-audio-diag.py lime
           python3 compat/patch-lime-gl-ps4.py lime
 
       - name: Build pkg
@@ -57,7 +56,7 @@ jobs:
             -D no-compilation -D HXCPP_M64 -D native -D lime -D lime-cffi -D lime-native -D lime-openal -D lime-vorbis -D lime-opengles -D static_link \
             --macro "lime._internal.macros.DefineMacro.run()" || echo "haxe exited non-zero after code generation"
           test -f out/src/Main.cpp && test -f out/src/__main__.cpp
-          clang++ --target=x86_64-pc-freebsd12-elf -fPIC -c -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include/c++/v1" -isystem "$OO_PS4_TOOLCHAIN/include" -o diag.o compat/diag.cpp
+          clang++ --target=x86_64-pc-freebsd12-elf -fPIC -c -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include/c++/v1" -isystem "$OO_PS4_TOOLCHAIN/include" -I"$PWD/libs/work/ps4gl/include" -D_GNU_SOURCE -o diag.o compat/diag.cpp
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           export EXTRA_LIBS="-L$PWD/libs/lib --whole-archive -llime --no-whole-archive -lvorbisfile -lvorbis -logg -lz -lSceSystemService -lSceSysmodule -lSceGnmDriver -lSceVideoOut -lSceAudioOut $PWD/diag.o"
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"

@@ -54,6 +54,7 @@ class Main extends Application {
         if (song != null && click != null) {
             music = new AudioSource(song);
             beep = new AudioSource(click);
+            music.loops = 1000000;
             music.play();
         } else step("PS4: cannot load audio");
 
