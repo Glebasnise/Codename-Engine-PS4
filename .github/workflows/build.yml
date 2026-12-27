@@ -60,17 +60,14 @@ jobs:
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           export EXTRA_LIBS="-L$PWD/libs/lib --whole-archive -llime --no-whole-archive -lvorbisfile -lvorbis -logg -lz -lSceSystemService -lSceSysmodule -lSceGnmDriver -lSceVideoOut -lSceAudioOut $PWD/diag.o"
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
-          # package with the toolchain sample metadata, our executable and our sounds
-          cp -r "$OO_PS4_TOOLCHAIN/samples/SDL2" pkg
-          rm -rf pkg/assets pkg/video.mp4
-          cp -r lime-test/assets pkg/assets
-          mkdir pkg/assets/shaders
-          for f in tex.vert tex.frag; do python3 libs/work/ps4gl/tools/shadersbC.py lime-test/shaders/$f -o pkg/assets/shaders/$f.sb; done
-          cp out/eboot.bin pkg/eboot.bin
-          cp branding/icon0.png pkg/sce_sys/icon0.png
-          sed -i 's/OpenOrbis SDL Sample/Codename PS4/' pkg/Makefile
-          make -C pkg -o eboot.bin
-          cp pkg/*.pkg codename-ps4.pkg
+          # package with PS4GL_GNM's packer: it handles several asset folders
+          mkdir -p shaders
+          for f in tex.vert tex.frag; do python3 libs/work/ps4gl/tools/shadersbC.py lime-test/shaders/$f -o shaders/$f.sb; done
+          ADD=""
+          for f in $(cd lime-test && find assets -type f); do ADD="$ADD --add lime-test/$f=$f"; done
+          for f in shaders/*.sb; do ADD="$ADD --add $f=assets/$f"; done
+          python3 libs/work/ps4gl/tools/mkpkg.py out/app.elf --title "Codename PS4" --title-id BREW00090 --icon branding/icon0.png -o pkgout $ADD
+          cp pkgout/*.pkg codename-ps4.pkg
 
       - uses: actions/upload-artifact@v4
         with:
