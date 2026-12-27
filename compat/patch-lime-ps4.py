@@ -16,6 +16,8 @@ def patch(path, anchor, add, before=False):
 w = 'backend/sdl/SDLWindow.cpp'
 patch(w, 'namespace lime {', '''#include "ps4gl.h"
 extern "C" void diagStep(const char*);
+static char ps4LastLog[256] = "driver gave no message";
+static void ps4Log (const char* text) { snprintf (ps4LastLog, sizeof (ps4LastLog), "%s", text); diagStep (text); }
 
 ''', True)
 patch(w, 'this->flags = flags;\n', '''
@@ -23,9 +25,13 @@ patch(w, 'this->flags = flags;\n', '''
 		sdlWindow = 0;
 		if (ps4glInit (0)) {
 			context = (SDL_GLContext)this;
+			diagStep (\"PS4 G1: screen ok\");
 			OpenGLBindings::Init ();
+			diagStep (\"PS4 G2: GL ready\");
 		} else {
-			diagStep ("PS4: screen init failed");
+			char msg[320];
+			snprintf (msg, sizeof (msg), "PS4: screen init failed | %s", ps4LastLog);
+			diagStep (msg);
 		}
 		return;
 		#endif
@@ -51,6 +57,13 @@ guard = s.index('#ifdef LIME_GLES3_API', start)
 s = s[:guard] + '#if defined(LIME_GLES3_API) || defined(LIME_PS4)' + s[guard + len('#ifdef LIME_GLES3_API'):]
 open(root + g, 'w').write(s)
 
+# no libGL to load on PS4: GL is linked statically
+s = open(root + g).read()
+if s.count('#ifdef HX_LINUX\n\n\t\t\tOpenGLBindings::handle') != 1:
+    sys.exit('libGL dlopen not found')
+s = s.replace('#ifdef HX_LINUX\n\n\t\t\tOpenGLBindings::handle', '#if defined(HX_LINUX) && !defined(LIME_PS4)\n\n\t\t\tOpenGLBindings::handle')
+open(root + g, 'w').write(s)
+
 # SDL must not take the screen before PS4GL does: no video subsystem, input and timers only
 a = 'backend/sdl/SDLApplication.cpp'
 s = open(root + a).read()
@@ -61,4 +74,4 @@ s = s.replace(call, '#ifdef LIME_PS4\n\t\tinitFlags &= ~SDL_INIT_VIDEO;\n\t\t#en
 open(root + a, 'w').write(s)
 
 # if the screen still fails, show the driver's own error text
-patch(w, 'sdlWindow = 0;\n', '\t\tps4glSetLogCallback (diagStep);\n')
+patch(w, 'sdlWindow = 0;\n', '\t\tps4glSetLogCallback (ps4Log);\n')
