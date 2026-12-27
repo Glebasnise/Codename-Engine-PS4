@@ -89,3 +89,17 @@ open(root + a, 'w').write(s)
 
 # if the screen still fails, show the driver's own error text
 patch(w, 'sdlWindow = 0;\n', '\t\tps4glSetLogCallback (ps4Log);\n')
+
+# The toolchain's SDL2 PS4 joystick driver counts the pads but never announces them, so Lime
+# never opens one. Queue the "device added" events ourselves; Lime ignores a repeated connect.
+patch(a, 'SDLJoystick::Init ();\n', '''
+		#ifdef LIME_PS4
+		for (int i = 0; i < SDL_NumJoysticks (); i++) {
+			SDL_Event added;
+			SDL_zero (added);
+			added.type = SDL_JOYDEVICEADDED;
+			added.jdevice.which = i;
+			SDL_PushEvent (&added);
+		}
+		#endif
+''')
