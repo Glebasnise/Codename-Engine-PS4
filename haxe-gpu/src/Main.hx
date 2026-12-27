@@ -22,12 +22,21 @@ static void ps4Notify(const char* text) {
     sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
 
+static void ps4Step(const char* text) {
+    ps4Notify(text);
+    sceKernelUsleep(1500000);
+}
+// Runs before main(): if even this is missing, the app dies while being loaded
+__attribute__((constructor)) static void ps4Loaded() { ps4Step("GPU 1: loaded"); }
+
 // Returns NULL on success, otherwise the name of the failed step
 static const char* gpuInit() {
+    ps4Step("GPU 2: main");
     std::string path = std::string("/") + sceKernelGetFsSandboxRandomWord() + "/common/lib/libScePigletv2VSH.sprx";
     int start = 0;
     if ((int)sceKernelLoadStartModule(path.c_str(), 0, NULL, 0, NULL, &start) < 0) return "load module";
 
+    ps4Step("GPU 3: module loaded");
     OrbisPglConfig cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.size = sizeof(cfg);
@@ -43,12 +52,14 @@ static const char* gpuInit() {
     cfg.unk_0x5C = 2;
     if (!scePigletSetConfigurationVSH(&cfg)) return "configuration";
 
+    ps4Step("GPU 4: configured");
     gDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (gDisplay == EGL_NO_DISPLAY) return "display";
     EGLint major, minor, count = 0;
     if (!eglInitialize(gDisplay, &major, &minor)) return "eglInitialize";
     if (!eglBindAPI(EGL_OPENGL_ES_API)) return "eglBindAPI";
 
+    ps4Step("GPU 5: EGL ready");
     const EGLint attribs[] = { EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
         EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_NONE };
     EGLConfig config;
@@ -62,6 +73,7 @@ static const char* gpuInit() {
     EGLContext context = eglCreateContext(gDisplay, config, EGL_NO_CONTEXT, contextAttribs);
     if (context == EGL_NO_CONTEXT) return "context";
     if (!eglMakeCurrent(gDisplay, gSurface, gSurface, context)) return "eglMakeCurrent";
+    ps4Step("GPU 6: context created");
     eglSwapInterval(gDisplay, 1);
     sceSystemServiceHideSplashScreen();
     return NULL;

@@ -21,6 +21,13 @@ static void ps4Notify(const char* text) {
     strncpy(req.message, text, sizeof(req.message) - 1);
     sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 }
+
+static void ps4Step(const char* text) {
+    ps4Notify(text);
+    sceKernelUsleep(1500000);
+}
+// Runs before main(): if even this is missing, the app dies while being loaded
+__attribute__((constructor)) static void ps4Loaded() { ps4Step("LIME 1: loaded"); }
 ')
 class Main extends Application {
     static var MOD_MUSIC = "/data/codename/mods/test/music.ogg";
@@ -28,13 +35,18 @@ class Main extends Application {
     var music:AudioSource;
     var beep:AudioSource;
 
+    static function step(text:String)
+        untyped __cpp__("ps4Step({0}.utf8_str())", text);
+
     static function notify(text:String)
         untyped __cpp__("ps4Notify({0}.utf8_str())", text);
 
     public function new() {
         super();
+        step("LIME 3: application created");
         untyped __cpp__("sceSystemServiceHideSplashScreen()");
         AudioManager.init();
+        step("LIME 4: audio started");
 
         // A mod can replace the music with its own file
         var path = sys.FileSystem.exists(MOD_MUSIC) ? MOD_MUSIC : "/app0/assets/audio/music.ogg";
@@ -44,6 +56,7 @@ class Main extends Application {
             notify("Lime: cannot load audio");
             return;
         }
+        step("LIME 5: files loaded");
         music = new AudioSource(buffer);
         beep = new AudioSource(click);
         music.play();
@@ -65,7 +78,7 @@ class Main extends Application {
     }
 
     static function main() {
-        notify("Lime: starting");
+        step("LIME 2: main");
         var app = new Main();
         app.exec();
         while (true) untyped __cpp__("sceKernelUsleep(1000000)");

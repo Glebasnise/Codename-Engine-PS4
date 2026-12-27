@@ -67,7 +67,25 @@ jobs:
           make -C pkg -o eboot.bin
           cp pkg/*.pkg codename-lime-test.pkg
 
+      - name: Build GPU pkg
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+        run: |
+          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp haxe-gpu/src -main Main --cpp out-gpu -D no-compilation -D HXCPP_M64 || echo "haxe exited non-zero after code generation"
+          test -f out-gpu/src/Main.cpp
+          SAMPLE="$OO_PS4_TOOLCHAIN/samples/piglet"
+          export EXTRA_LIBS="-lSceSystemService -lScePigletv2VSH" PAID=0x3800000000000035
+          export AUTHINFO=$(sed -n 's/^AUTHINFO *:= *"\(.*\)"/\1/p' "$SAMPLE/Makefile")
+          bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out-gpu"
+          cp -r "$SAMPLE" pkg-gpu
+          rm -rf pkg-gpu/assets
+          cp out-gpu/eboot.bin pkg-gpu/eboot.bin
+          sed -i 's/OpenOrbis Piglet Sample/Codename PS4 GPU Test/' pkg-gpu/Makefile
+          make -C pkg-gpu -o eboot.bin
+          cp pkg-gpu/*.pkg codename-gpu-steps.pkg
+          cp codename-lime-test.pkg codename-lime-steps.pkg
+
       - name: Publish pkg
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "test-${{ github.run_number }}" codename-lime-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Lime audio and gamepad test"
+        run: gh release create "test-${{ github.run_number }}" codename-lime-steps.pkg codename-gpu-steps.pkg --title "PS4 test ${{ github.run_number }}" --notes "Lime and GPU tests with numbered steps"
