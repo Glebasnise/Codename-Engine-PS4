@@ -1,0 +1,210 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 4998da9..0ddc334 100644
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -62,10 +62,11 @@ jobs:
+           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
+           # package with PS4GL_GNM's packer: it handles several asset folders
+           mkdir -p shaders
+-          for f in tex.vert tex.frag; do python3 libs/work/ps4gl/tools/shadersbC.py lime-test/shaders/$f -o shaders/$f.sb; done
++          python3 compat/make-shaders.py libs/work/ps4gl shaders $(find lime-test/shaders compat/gl-shaders -name '*.vert' -o -name '*.frag' 2>/dev/null)
+           ADD=""
+           for f in $(cd lime-test && find assets -type f); do ADD="$ADD --add lime-test/$f=$f"; done
+           for f in shaders/*.sb; do ADD="$ADD --add $f=assets/$f"; done
++          for f in tex.vert tex.frag; do ADD="$ADD --add lime-test/shaders/$f=assets/shaders/$f"; done
+           python3 libs/work/ps4gl/tools/mkpkg.py out/app.elf --title "Codename PS4" --title-id BREW00090 --icon branding/icon0.png -o pkgout $ADD
+           cp pkgout/*.pkg codename-ps4.pkg
+ 
+diff --git a/compat/make-shaders.py b/compat/make-shaders.py
+new file mode 100644
+index 0000000..0ac8a02
+--- /dev/null
++++ b/compat/make-shaders.py
+@@ -0,0 +1,70 @@
++"""Compiles the GLSL that a program passed to glShaderSource into PS4 .sb files, named by the
++same hash compat/ps4_shaders.c computes. PS4GL_GNM's converter knows only a subset of GLSL,
++so OpenFL/Flixel code is simplified first (the hash is taken from the original text).
++usage: make-shaders.py PS4GL_DIR OUT_DIR SHADER.vert|SHADER.frag ..."""
++import os
++import re
++import shutil
++import subprocess
++import sys
++
++
++def key(source):
++    """FNV-1a 64 of the source without whitespace."""
++    h = 0xcbf29ce484222325
++    for b in source.encode():
++        if chr(b) not in ' \t\r\n':
++            h = ((h ^ b) * 0x100000001b3) & 0xffffffffffffffff
++    return '%016x' % h
++
++
++def simplify(s):
++    s = re.sub(r'//[^\n]*', '', re.sub(r'/\*.*?\*/', ' ', s, flags=re.S))
++    s = re.sub(r'\bmain\s*\(\s*void\s*\)', 'main()', s)
++    # OpenCL C has no rgba swizzles
++    s = re.sub(r'\.([rgba]{1,4})\b', lambda m: '.' + m.group(1).translate(str.maketrans('rgba', 'xyzw')), s)
++    # OpenFL builds a diagonal matrix just to scale the colour
++    s = re.sub(r'mat4 colorMultiplier = mat4 ?\(0\);(\s*colorMultiplier\[\d\]\[\d\] = [^;]*;)+',
++               'vec4 colorScale = vec4(openfl_ColorMultiplierv.xyz, 1.0);', s)
++    s = s.replace('(color * colorMultiplier)', '(color * colorScale)')
++    # Flixel's helper reads uniforms, which works only inside main: inline it
++    m = re.search(r'vec4 flixel_texture2D\s*\(sampler2D bitmap, vec2 coord\)\s*\{', s)
++    if m:
++        depth, i = 1, m.end()
++        while depth:
++            depth += {'{': 1, '}': -1}.get(s[i], 0)
++            i += 1
++        body = s[m.end():i - 1]
++        s = s[:m.start()] + s[i:]
++        call = re.search(r'gl_FragColor = flixel_texture2D\s*\(\s*(\w+)\s*,\s*(\w+)\s*\);', s)
++        if call:
++            body = body.replace('(bitmap, coord)', '(%s, %s)' % call.groups())
++            body = re.sub(r'return ([^;]*);', r'{ gl_FragColor = \1; return; }', body)
++            s = s[:call.start()] + body + s[call.end():]
++    return s
++
++
++def main():
++    ps4gl, out, files = sys.argv[1], sys.argv[2], sys.argv[3:]
++    os.makedirs(out, exist_ok=True)
++    failed = 0
++    for path in files:
++        source = open(path).read()
++        stage = os.path.splitext(path)[1]
++        work = os.path.join(out, key(source))
++        with open(work + stage, 'w') as f:
++            f.write(simplify(source))
++        r = subprocess.run([sys.executable, os.path.join(ps4gl, 'tools', 'shadersbC.py'), work + stage,
++                            '-o', work + '.sb'], capture_output=True, text=True)
++        os.remove(work + stage)
++        shutil.rmtree(work + '.sb.work', ignore_errors=True)
++        if r.returncode:
++            failed += 1
++            print('FAIL %s\n%s' % (path, r.stderr[:1500]))
++        else:
++            print('ok   %s -> %s.sb' % (path, key(source)))
++    sys.exit(1 if failed else 0)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/compat/patch-lime-ps4.py b/compat/patch-lime-ps4.py
+index 1a6ceae..42b7bbc 100644
+--- a/compat/patch-lime-ps4.py
++++ b/compat/patch-lime-ps4.py
+@@ -79,6 +79,15 @@ open(root + g, 'w').write(s)
+ patch('backend/sdl/SDLApplication.cpp', 'namespace lime {', 'extern "C" void diagStep(const char*);\n\n', True)
+ patch('backend/sdl/SDLApplication.cpp', 'void SDLApplication::SetFrameRate (double frameRate) {\n', '\n\t\tdiagStep ("PS4 W4: frame rate");\n')
+ 
++# no GLSL compiler: sources are swapped for prebuilt binaries (compat/ps4_shaders.c)
++s = open(root + g).read()
++call = 'void lime_gl_shader_source (int handle, HxString source) {\n'
++if s.count(call) != 1:
++    sys.exit('lime_gl_shader_source not found')
++s = s.replace(call, call + '\n\t\t#ifdef LIME_PS4\n\t\tps4ShaderSource (handle, source.__s);\n\t\treturn;\n\t\t#endif\n', 1)
++s = s.replace('namespace lime {', 'extern "C" void ps4ShaderSource(unsigned int, const char*);\n\nnamespace lime {', 1)
++open(root + g, 'w').write(s)
++
+ # SDL must not take the screen before PS4GL does: no video subsystem, input and timers only
+ a = 'backend/sdl/SDLApplication.cpp'
+ s = open(root + a).read()
+diff --git a/compat/ps4_shaders.c b/compat/ps4_shaders.c
+new file mode 100644
+index 0000000..8295881
+--- /dev/null
++++ b/compat/ps4_shaders.c
+@@ -0,0 +1,56 @@
++// The PS4 has no GLSL compiler, so glShaderSource picks a shader built in advance by
++// compat/make-shaders.py, named by a hash of the source. An unknown source is saved to
++// /data/codename/shaders/ to be compiled later; a .sb put there needs no new pkg.
++#include <stdio.h>
++#include <stdlib.h>
++#include <sys/stat.h>
++#include "ps4gl.h"
++
++void diagStep(const char* text);
++
++// FNV-1a 64 of the source without whitespace
++static unsigned long long key(const char* s) {
++    unsigned long long h = 0xcbf29ce484222325ULL;
++    for (; *s; s++)
++        if (*s != ' ' && *s != '\t' && *s != '\r' && *s != '\n')
++            h = (h ^ (unsigned char)*s) * 0x100000001b3ULL;
++    return h;
++}
++
++static int load(GLuint shader, const char* path) {
++    FILE* f = fopen(path, "rb");
++    if (!f) return 0;
++    fseek(f, 0, SEEK_END);
++    long size = ftell(f);
++    fseek(f, 0, SEEK_SET);
++    void* data = size > 0 ? malloc(size) : NULL;
++    int ok = data && fread(data, 1, size, f) == (size_t)size;
++    if (ok) glShaderBinary(1, &shader, 0, data, (GLsizei)size);
++    free(data);
++    fclose(f);
++    return ok;
++}
++
++void ps4ShaderSource(GLuint shader, const char* source) {
++    if (!source) return;
++    unsigned long long h = key(source);
++    char path[128];
++    snprintf(path, sizeof(path), "/data/codename/shaders/%016llx.sb", h);
++    if (load(shader, path)) return;
++    snprintf(path, sizeof(path), "/app0/assets/shaders/%016llx.sb", h);
++    if (load(shader, path)) return;
++
++    GLint type = 0;
++    glGetShaderiv(shader, GL_SHADER_TYPE, &type);
++    mkdir("/data/codename", 0777);
++    mkdir("/data/codename/shaders", 0777);
++    snprintf(path, sizeof(path), "/data/codename/shaders/%016llx.%s", h, type == GL_VERTEX_SHADER ? "vert" : "frag");
++    FILE* f = fopen(path, "w");
++    if (f) {
++        fputs(source, f);
++        fclose(f);
++    }
++    char message[160];
++    snprintf(message, sizeof(message), "PS4: no shader, saved %s", path + 15);
++    diagStep(message);
++}
+diff --git a/deps/build-lime.sh b/deps/build-lime.sh
+index 7c783fe..9db3759 100644
+--- a/deps/build-lime.sh
++++ b/deps/build-lime.sh
+@@ -40,4 +40,5 @@ done
+ C="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -isysroot $T -isystem $T/include -I$W/ps4gl/include -I$W/ps4gl/src -D_GNU_SOURCE -w"
+ clang $C -o $W/obj/OrbisAudioExt.o $W/orbis/OrbisAudioExt.c
+ clang $C -o $W/obj/ps4_gl_extra.o $D/../compat/ps4_gl_extra.c
++clang $C -o $W/obj/ps4_shaders.o $D/../compat/ps4_shaders.c
+ llvm-ar rcs $O/lib/liblime.a $W/obj/*.o
+diff --git a/lime-test/src/Main.hx b/lime-test/src/Main.hx
+index 118a7e4..e73a37a 100644
+--- a/lime-test/src/Main.hx
++++ b/lime-test/src/Main.hx
+@@ -64,16 +64,16 @@ class Main extends Application {
+     }
+ 
+     function shader(type:Int, file:String):GLShader {
+-        var code = sys.io.File.getBytes("/app0/assets/shaders/" + file);
+         var result = GL.createShader(type);
+-        GL.shaderBinary([result], 0, lime.utils.Bytes.fromBytes(code), code.length);
++        GL.shaderSource(result, sys.io.File.getContent("/app0/assets/shaders/" + file));
++        GL.compileShader(result);
+         return result;
+     }
+ 
+     function setup() {
+         program = GL.createProgram();
+-        GL.attachShader(program, shader(GL.VERTEX_SHADER, "tex.vert.sb"));
+-        GL.attachShader(program, shader(GL.FRAGMENT_SHADER, "tex.frag.sb"));
++        GL.attachShader(program, shader(GL.VERTEX_SHADER, "tex.vert"));
++        GL.attachShader(program, shader(GL.FRAGMENT_SHADER, "tex.frag"));
+         GL.linkProgram(program);
+         posLocation = GL.getAttribLocation(program, "a_pos");
+         uvLocation = GL.getAttribLocation(program, "a_uv");
