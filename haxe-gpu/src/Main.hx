@@ -76,6 +76,7 @@ static const char* gpuInit() {
     ps4Step("GPU 6: context created");
     eglSwapInterval(gDisplay, 1);
     sceSystemServiceHideSplashScreen();
+    ps4Step("GPU 7: splash hidden");
     return NULL;
 }
 
@@ -98,6 +99,9 @@ class Main {
     static function rect(x:Int, y:Int, w:Int, h:Int, color:Int)
         untyped __cpp__("gpuRect({0}, {1}, {2}, {3}, {4})", x, y, w, h, color);
 
+    static function step(text:String)
+        untyped __cpp__("ps4Step({0}.utf8_str())", text);
+
     static function notify(text:String)
         untyped __cpp__("ps4Notify({0}.utf8_str())", text);
 
@@ -108,7 +112,7 @@ class Main {
             while (true) untyped __cpp__("sceKernelUsleep(1000000)");
         }
         var compiler:Bool = untyped __cpp__("gpuHasShaderCompiler()");
-        notify("GPU OK. Shader compiler: " + (compiler ? "yes" : "no"));
+        step("GPU 8: shader compiler " + (compiler ? "yes" : "no"));
 
         var colors = [0x4080FF, 0xFF4040, 0xFF60D0, 0x40E070];
         var frame = 0;
@@ -117,8 +121,11 @@ class Main {
             rect(0, 0, 1920, 1080, 0x201030);
             for (i in 0...4)
                 rect(360 + i * 320, Std.int((frame * (6 + i * 2)) % 1180) - 100, 200, 100, colors[i]);
-            frame++;
+            if (frame == 0) step("GPU 9: first frame drawn");
             untyped __cpp__("eglSwapBuffers(gDisplay, gSurface)");
+            if (frame == 0) step("GPU 10: first frame on screen");
+            if (frame == 120) notify("GPU 11: 120 frames, all good");
+            frame++;
         }
     }
 }
