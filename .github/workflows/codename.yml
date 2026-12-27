@@ -57,4 +57,13 @@ jobs:
         run: |
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           bash cne/build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/libs"
-          ls -l cne-out/app.elf
+
+      - name: Build pkg
+        env:
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+        run: bash cne/package.sh "$OO_PS4_TOOLCHAIN" "$PWD/libs"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codename-engine-pkg
+          path: codename-engine.pkg
