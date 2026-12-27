@@ -43,6 +43,7 @@ class Main extends Application {
         return sys.FileSystem.exists(MOD + name) ? MOD + name : fallback;
 
     override public function onWindowCreate() {
+        step("PS4 M1: onWindowCreate");
         untyped __cpp__("((int (*)(unsigned int))&sceSysmoduleLoadModuleInternal)(0x80000010u)");
         untyped __cpp__("sceSystemServiceHideSplashScreen()");
         step("PS4 1: window created");
