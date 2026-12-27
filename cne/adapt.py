@@ -54,6 +54,16 @@ text = open(path, encoding="utf-8").read()
 text, n = re.subn(r"return untyped s\.__EndsWith\(end\);", "return (s.length >= end.length && s.indexOf(end, s.length - end.length) == s.length - end.length);", text)
 assert n == 1, "StringTools.endsWith"
 open(path, "w", encoding="utf-8").write(text)
+# PS4: the game files are in /app0 and the working directory cannot be relied on.
+assets = engine + "backend/assets/"
+edit(assets + "AssetsLibraryList.hx", "loadLibraryFromFolder('assets', './assets/'", "loadLibraryFromFolder('assets', '/app0/assets/'")
+edit(assets + "Paths.hx", "#else './assets' #end", "#else '/app0/assets' #end")
+for name, old, new in (("modsPath", "./mods/", "/data/codename/mods/"), ("addonsPath", "./addons/", "/data/codename/addons/")):
+    path = assets + "ModsFolder.hx"
+    text = open(path, encoding="utf-8").read()
+    text, n = re.subn(r'(%s\b[^=\n]*=\s*)(["\'])%s\2' % (name, re.escape(old)), r"\g<1>\g<2>%s\g<2>" % new, text)
+    assert n == 1, name
+    open(path, "w", encoding="utf-8").write(text)
 count = 0
 for path in glob.glob(engine + "**/*.hx", recursive=True):
     text = open(path, encoding="utf-8").read()
