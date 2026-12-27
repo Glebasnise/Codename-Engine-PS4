@@ -59,6 +59,7 @@ static const char* gpuInit() {
     EGLint major, minor, count = 0;
     if (!eglInitialize(gDisplay, &major, &minor)) return "eglInitialize";
     if (!eglBindAPI(EGL_OPENGL_ES_API)) return "eglBindAPI";
+    if (!eglSwapInterval(gDisplay, 0)) return "eglSwapInterval";
 
     ps4Step("GPU 5: EGL ready");
     const EGLint attribs[] = { EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
@@ -75,8 +76,7 @@ static const char* gpuInit() {
     if (context == EGL_NO_CONTEXT) return "context";
     if (!eglMakeCurrent(gDisplay, gSurface, gSurface, context)) return "eglMakeCurrent";
     ps4Step("GPU 6: context created");
-    eglSwapInterval(gDisplay, 0);
-    ps4Step("GPU 6A: swap interval set");
+    ps4Step("GPU 6A: context current");
     ((int (*)(unsigned int))&sceSysmoduleLoadModuleInternal)(0x80000010u);
     sceSystemServiceHideSplashScreen();
     ps4Step("GPU 7: splash hidden");
