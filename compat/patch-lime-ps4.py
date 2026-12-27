@@ -50,3 +50,15 @@ start = s.index('void lime_gl_shader_binary (value shaders')
 guard = s.index('#ifdef LIME_GLES3_API', start)
 s = s[:guard] + '#if defined(LIME_GLES3_API) || defined(LIME_PS4)' + s[guard + len('#ifdef LIME_GLES3_API'):]
 open(root + g, 'w').write(s)
+
+# SDL must not take the screen before PS4GL does: no video subsystem, input and timers only
+a = 'backend/sdl/SDLApplication.cpp'
+s = open(root + a).read()
+call = 'if (SDL_Init (initFlags) != 0) {'
+if call not in s or 'SDL_INIT_VIDEO' not in s:
+    sys.exit('SDL_Init not found')
+s = s.replace(call, '#ifdef LIME_PS4\n\t\tinitFlags &= ~SDL_INIT_VIDEO;\n\t\t#endif\n\t\t' + call, 1)
+open(root + a, 'w').write(s)
+
+# if the screen still fails, show the driver's own error text
+patch(w, 'sdlWindow = 0;\n', '\t\tps4glSetLogCallback (diagStep);\n')
