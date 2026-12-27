@@ -1,14 +1,14 @@
-name: Build PS4 test
+name: Build PS4 app
 on:
   push:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -23,7 +23,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir sdk
-          gh release download -R OpenOrbis/OpenOrbis-PS4-Toolchain -p '*.tar.gz' -D dl
+          gh release download v0.5.4 -R OpenOrbis/OpenOrbis-PS4-Toolchain -p 'toolchain-llvm-18.tar.gz' -D dl
           for f in dl/*.tar.gz; do tar -xzf "$f" -C sdk; done
           ROOT=$(dirname "$(find "$PWD/sdk" -name link.x | head -n1)")
           echo "OO_PS4_TOOLCHAIN=$ROOT" >> "$GITHUB_ENV"
@@ -53,44 +53,40 @@ jobs:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
           HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp lime-test/src -cp lime/src -main Main --cpp out \
-            -D no-compilation -D HXCPP_M64 -D native -D lime -D lime-cffi -D lime-native -D lime-openal -D lime-vorbis -D static_link \
+            -D no-compilation -D HXCPP_M64 -D native -D lime -D lime-cffi -D lime-native -D lime-openal -D lime-vorbis -D lime-opengles -D static_link \
             --macro "lime._internal.macros.DefineMacro.run()" || echo "haxe exited non-zero after code generation"
           test -f out/src/Main.cpp && test -f out/src/__main__.cpp
-          python3 compat/patch-main-diag.py hxcpp out/src/__main__.cpp
           clang++ --target=x86_64-pc-freebsd12-elf -fPIC -c -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include/c++/v1" -isystem "$OO_PS4_TOOLCHAIN/include" -o diag.o compat/diag.cpp
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
-          export EXTRA_LIBS="-L$PWD/libs/lib --whole-archive -llime --no-whole-archive -lopenal -lvorbisfile -lvorbis -logg -lz -lSceSystemService $PWD/diag.o"
+          export EXTRA_LIBS="-L$PWD/libs/lib --whole-archive -llime --no-whole-archive -lvorbisfile -lvorbis -logg -lz -lSceSystemService -lSceSysmodule -lSceGnmDriver -lSceVideoOut -lSceAudioOut $PWD/diag.o"
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
           # package with the toolchain sample metadata, our executable and our sounds
           cp -r "$OO_PS4_TOOLCHAIN/samples/SDL2" pkg
           rm -rf pkg/assets pkg/video.mp4
           cp -r lime-test/assets pkg/assets
+          mkdir pkg/assets/shaders
+          for f in tex.vert tex.frag; do python3 libs/work/ps4gl/tools/shadersbC.py lime-test/shaders/$f -o pkg/assets/shaders/$f.sb; done
           cp out/eboot.bin pkg/eboot.bin
           cp branding/icon0.png pkg/sce_sys/icon0.png
-          sed -i 's/OpenOrbis SDL Sample/Codename PS4 Lime Test/' pkg/Makefile
+          sed -i 's/OpenOrbis SDL Sample/Codename PS4/' pkg/Makefile
           make -C pkg -o eboot.bin
-          cp pkg/*.pkg codename-lime-test.pkg
+          cp pkg/*.pkg codename-ps4.pkg
 
-      - name: Build GPU pkg
-        env:
-          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
-        run: |
-          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp haxe-gpu/src -main Main --cpp out-gpu -D no-compilation -D HXCPP_M64 || echo "haxe exited non-zero after code generation"
-          test -f out-gpu/src/Main.cpp
-          SAMPLE="$OO_PS4_TOOLCHAIN/samples/piglet"
-          export EXTRA_LIBS="-lSceSystemService -lScePigletv2VSH" PAID=0x3800000000000035
-          export AUTHINFO=$(sed -n 's/^AUTHINFO *:= *"\(.*\)"/\1/p' "$SAMPLE/Makefile")
-          bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out-gpu"
-          cp -r "$SAMPLE" pkg-gpu
-          rm -rf pkg-gpu/assets
-          cp out-gpu/eboot.bin pkg-gpu/eboot.bin
-          cp branding/icon0.png pkg-gpu/sce_sys/icon0.png
-          sed -i 's/OpenOrbis Piglet Sample/Codename PS4 GPU Test/' pkg-gpu/Makefile
-          make -C pkg-gpu -o eboot.bin
-          cp pkg-gpu/*.pkg codename-gpu-steps.pkg
-          cp codename-lime-test.pkg codename-lime-steps.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg
+          path: codename-ps4.pkg
 
-      - name: Publish pkg
-        env:
+  # the job with write access runs no third-party code
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+      - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "test-${{ github.run_number }}" codename-lime-steps.pkg codename-gpu-steps.pkg --title "PS4 test ${{ github.run_number }}" --notes "Lime and GPU tests with numbered steps"
+        run: gh release create "app-${{ github.run_number }}" codename-ps4.pkg -R "${{ github.repository }}" --title "Codename PS4 ${{ github.run_number }}" --notes "Lime on PS4GL_GNM with FunkinNative audio"

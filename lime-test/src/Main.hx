@@ -1,99 +1,140 @@
 import lime.app.Application;
+import lime.graphics.Image;
+import lime.graphics.RenderContext;
+import lime.graphics.opengl.GL;
+import lime.graphics.opengl.GLBuffer;
+import lime.graphics.opengl.GLProgram;
+import lime.graphics.opengl.GLShader;
+import lime.graphics.opengl.GLTexture;
 import lime.media.AudioBuffer;
 import lime.media.AudioManager;
 import lime.media.AudioSource;
 import lime.ui.Joystick;
+import lime.utils.Float32Array;
 
-// Test 6: music (OGG) and gamepad through Lime, no graphics yet
+// First real Lime app on PS4: picture, music and gamepad, with mod files taken from /data as they are
 @:cppFileCode('
-#include <string.h>
-#include <SDL2/SDL.h>
-#include <orbis/libkernel.h>
+extern "C" void diagStep(const char*);
 #include <orbis/SystemService.h>
 #include <orbis/Sysmodule.h>
-
-static void ps4Notify(const char* text) {
-    OrbisNotificationRequest req;
-    memset(&req, 0, sizeof(req));
-    req.type = NotificationRequest;
-    req.targetId = -1;
-    req.useIconImageUri = 1;
-    strcpy(req.iconUri, "cxml://psnotification/tex_icon_system");
-    strncpy(req.message, text, sizeof(req.message) - 1);
-    sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
-}
-
-static void ps4Step(const char* text) {
-    ps4Notify(text);
-    sceKernelUsleep(1500000);
-}
-// Runs before main(): if even this is missing, the app dies while being loaded
-__attribute__((constructor)) static void ps4Loaded() { ps4Step("LIME 1: loaded"); }
+#include <orbis/libkernel.h>
 ')
 class Main extends Application {
-    static var MOD_MUSIC = "/data/codename/mods/test/music.ogg";
+    static var MOD = "/data/codename/mods/test/";
 
     var music:AudioSource;
     var beep:AudioSource;
+    var program:GLProgram;
+    var buffer:GLBuffer;
+    var texture:GLTexture;
+    var posLocation:Int;
+    var uvLocation:Int;
+    var rectLocation:lime.graphics.opengl.GLUniformLocation;
+    var ready = false;
+    var x = 0.0;
+    var y = 0.0;
+    var moveX = 0.0;
+    var moveY = 0.0;
 
     static function step(text:String)
-        untyped __cpp__("ps4Step({0}.utf8_str())", text);
+        untyped __cpp__("diagStep({0}.utf8_str())", text);
 
-    static function notify(text:String)
-        untyped __cpp__("ps4Notify({0}.utf8_str())", text);
+    static function modOr(name:String, fallback:String):String
+        return sys.FileSystem.exists(MOD + name) ? MOD + name : fallback;
 
-    public function new() {
-        super();
-        step("LIME 3: application created");
+    override public function onWindowCreate() {
         untyped __cpp__("((int (*)(unsigned int))&sceSysmoduleLoadModuleInternal)(0x80000010u)");
         untyped __cpp__("sceSystemServiceHideSplashScreen()");
-        AudioManager.init();
-        step("LIME 4: audio started");
+        step("PS4 1: window created");
 
-        // A mod can replace the music with its own file
-        var path = sys.FileSystem.exists(MOD_MUSIC) ? MOD_MUSIC : "/app0/assets/audio/music.ogg";
-        var buffer = AudioBuffer.fromFile(path);
+        AudioManager.init();
+        var song = AudioBuffer.fromFile(modOr("music.ogg", "/app0/assets/audio/music.ogg"));
         var click = AudioBuffer.fromFile("/app0/assets/audio/beep.ogg");
-        if (buffer == null || click == null) {
-            notify("Lime: cannot load audio");
-            return;
-        }
-        step("LIME 5: files loaded");
-        music = new AudioSource(buffer);
-        beep = new AudioSource(click);
-        music.play();
-        step("Lime OK. Playing " + path);
+        if (song != null && click != null) {
+            music = new AudioSource(song);
+            beep = new AudioSource(click);
+            music.play();
+        } else step("PS4: cannot load audio");
 
         Joystick.onConnect.add(connect);
-        step("LIME 6: gamepad events hooked");
         for (joystick in Joystick.devices) connect(joystick);
-        step("LIME 7: constructor done");
+        step("PS4 2: audio started");
     }
 
-    var frames = 0;
+    function shader(type:Int, file:String):GLShader {
+        var code = sys.io.File.getBytes("/app0/assets/shaders/" + file);
+        var result = GL.createShader(type);
+        GL.shaderBinary([result], 0, lime.utils.Bytes.fromBytes(code), code.length);
+        return result;
+    }
+
+    function setup() {
+        program = GL.createProgram();
+        GL.attachShader(program, shader(GL.VERTEX_SHADER, "tex.vert.sb"));
+        GL.attachShader(program, shader(GL.FRAGMENT_SHADER, "tex.frag.sb"));
+        GL.linkProgram(program);
+        posLocation = GL.getAttribLocation(program, "a_pos");
+        uvLocation = GL.getAttribLocation(program, "a_uv");
+        rectLocation = GL.getUniformLocation(program, "u_rect");
+
+        // x, y, u, v
+        var data = new Float32Array([-1, -1, 0, 1,  1, -1, 1, 1,  -1, 1, 0, 0,  1, 1, 1, 0]);
+        buffer = GL.createBuffer();
+        GL.bindBuffer(GL.ARRAY_BUFFER, buffer);
+        GL.bufferData(GL.ARRAY_BUFFER, data.byteLength, data, GL.STATIC_DRAW);
+
+        var image = Image.fromFile(modOr("image.png", "/app0/assets/images/image.png"));
+        if (image == null) image = Image.fromFile("/app0/assets/images/image.png");
+        texture = GL.createTexture();
+        GL.bindTexture(GL.TEXTURE_2D, texture);
+        GL.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MIN_FILTER, GL.LINEAR);
+        GL.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_MAG_FILTER, GL.LINEAR);
+        GL.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.CLAMP_TO_EDGE);
+        GL.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_T, GL.CLAMP_TO_EDGE);
+        GL.texImage2D(GL.TEXTURE_2D, 0, GL.RGBA, image.width, image.height, 0, GL.RGBA, GL.UNSIGNED_BYTE, image.data);
+        ready = true;
+        step("PS4 3: drawing");
+    }
 
     override public function update(deltaTime:Int) {
-        if (frames == 0) step("LIME 9: main loop running");
-        if (++frames == 300) notify("LIME 10: still alive");
+        x = Math.max(-0.8, Math.min(0.8, x + moveX * deltaTime / 1000));
+        y = Math.max(-0.65, Math.min(0.65, y + moveY * deltaTime / 1000));
+    }
+
+    override public function render(context:RenderContext) {
+        if (!ready) setup();
+        GL.viewport(0, 0, 1920, 1080);
+        GL.clearColor(0.06, 0.13, 0.19, 1);
+        GL.clear(GL.COLOR_BUFFER_BIT);
+        GL.useProgram(program);
+        GL.activeTexture(GL.TEXTURE0);
+        GL.bindTexture(GL.TEXTURE_2D, texture);
+        GL.bindBuffer(GL.ARRAY_BUFFER, buffer);
+        GL.enableVertexAttribArray(posLocation);
+        GL.enableVertexAttribArray(uvLocation);
+        GL.vertexAttribPointer(posLocation, 2, GL.FLOAT, false, 16, 0);
+        GL.vertexAttribPointer(uvLocation, 2, GL.FLOAT, false, 16, 8);
+        GL.uniform4f(rectLocation, x, y, 0.19, 0.34);
+        GL.drawArrays(GL.TRIANGLE_STRIP, 0, 4);
     }
 
     function connect(joystick:Joystick) {
-        notify("Gamepad connected");
-        joystick.onButtonDown.add(function(button:Int) {
+        joystick.onAxisMove.add(function(axis, value:Float) {
+            var v = Math.abs(value) < 0.3 ? 0 : value;
+            if (cast(axis, Int) == 0) moveX = v;
+            if (cast(axis, Int) == 1) moveY = -v;
+        });
+        joystick.onButtonDown.add(function(button) {
+            if (beep == null) return;
             beep.stop();
             beep.play();
-            if (button == 9) { // OPTIONS pauses the music
-                if (music.gain > 0) music.gain = 0 else music.gain = 1;
-            }
         });
     }
 
     static function main() {
-        step("LIME 2: main");
         var app = new Main();
-        step("LIME 8: entering main loop");
+        app.createWindow({title: "Codename", width: 1920, height: 1080, context: {hardware: true}});
         app.exec();
-        notify("LIME: main loop ended");
         while (true) untyped __cpp__("sceKernelUsleep(1000000)");
     }
 }

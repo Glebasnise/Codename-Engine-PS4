@@ -15,4 +15,3 @@ extern "C" void diagStep(const char* text) {
     sceKernelUsleep(1500000);
 }
 
-__attribute__((constructor)) static void constructorsDone() { diagStep("LIME 1A: constructors done"); }
