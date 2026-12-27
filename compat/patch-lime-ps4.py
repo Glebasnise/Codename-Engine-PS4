@@ -67,6 +67,17 @@ if s.count('#ifdef HX_LINUX\n\n\t\t\tOpenGLBindings::handle') != 1:
 s = s.replace('#ifdef HX_LINUX\n\n\t\t\tOpenGLBindings::handle', '#if defined(HX_LINUX) && !defined(LIME_PS4)\n\n\t\t\tOpenGLBindings::handle')
 open(root + g, 'w').write(s)
 
+# finer checkpoints: GL version query, then frame rate
+s = open(root + g).read()
+call = 'value lime_gl_get_string (int pname) {\n'
+if s.count(call) != 1 or s.count('namespace lime {') < 1:
+    sys.exit('lime_gl_get_string not found')
+s = s.replace(call, call + '\n\t\tdiagStep ("PS4 W3: GL string asked");\n\t\tif (glGetString (pname)) diagStep ((const char*)glGetString (pname));\n', 1)
+s = s.replace('namespace lime {', 'extern "C" void diagStep(const char*);\n\nnamespace lime {', 1)
+open(root + g, 'w').write(s)
+patch('backend/sdl/SDLApplication.cpp', 'namespace lime {', 'extern "C" void diagStep(const char*);\n\n', True)
+patch('backend/sdl/SDLApplication.cpp', 'void SDLApplication::SetFrameRate (double frameRate) {\n', '\n\t\tdiagStep ("PS4 W4: frame rate");\n')
+
 # SDL must not take the screen before PS4GL does: no video subsystem, input and timers only
 a = 'backend/sdl/SDLApplication.cpp'
 s = open(root + a).read()
