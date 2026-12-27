@@ -16,13 +16,13 @@ cmake --build $W/b-zlib -j4 --target zlibstatic
 cp $W/b-zlib/libz.a $O/lib/
 cp $W/zlib/zlib.h $W/b-zlib/zconf.h $O/include/
 
-F="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -fexceptions -fcxx-exceptions -std=c++11 -c -isysroot $T -isystem $T/include/c++/v1 -isystem $T/include -I$T/include/SDL2 -Iinclude -I$HXCPP/include -I$O/include -I$W/hashlink/src -I$D/../compat -D_GNU_SOURCE -D_BSD_SOURCE -DHXCPP_M64 -DHXCPP_VISIT_ALLOCS -DHXCPP_API_LEVEL=430 -DHX_LINUX -DSTATIC_LINK -DLIME_SDL -DLIME_OGG -DLIME_VORBIS -DLIME_OPENAL -DLIME_ZLIB -DAL_LIBTYPE_STATIC -DHAVE_STDIO_H -D__NFDBITS=NFDBITS -w"
+F="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -fexceptions -fcxx-exceptions -std=c++11 -c -isysroot $T -isystem $T/include/c++/v1 -isystem $T/include -I$T/include/SDL2 -Iinclude -Isrc -I$HXCPP/include -I$O/include -I$W/hashlink/src -I$D/../compat -D_GNU_SOURCE -D_BSD_SOURCE -DHXCPP_M64 -DHXCPP_VISIT_ALLOCS -DHXCPP_API_LEVEL=430 -DHX_LINUX -DSTATIC_LINK -DLIME_SDL -DLIME_OGG -DLIME_VORBIS -DLIME_OPENAL -DLIME_ZLIB -DAL_LIBTYPE_STATIC -DHAVE_STDIO_H -D__NFDBITS=NFDBITS -w"
 cd $W/lime/project
-for s in src/ExternalInterface.cpp src/backend/sdl/*.cpp src/bindings/{openal,vorbis}/*.cpp src/graphics/{Image,ImageBuffer}.cpp \
-  src/graphics/utils/*.cpp src/math/*.cpp src/math/color/*.cpp src/media/codecs/vorbis/*.cpp \
-  src/system/{CFFI,CFFIPointer,Clipboard,DisplayMode,Mutex,System,ValuePointer}.cpp src/ui/{Cursor,Gamepad,Joystick,KeyCode,Touch}.cpp \
-  src/utils/*.cpp src/utils/compress/Zlib.cpp src/events/*.cpp; do
+for s in src/ExternalInterface.cpp src/backend/sdl/*.cpp src/bindings/vorbis/*.cpp src/app/*.cpp src/media/AudioBuffer.cpp src/media/containers/{WAV,OGG}.cpp src/media/openal/OpenALBindings.cpp \
+  src/graphics/{Image,ImageBuffer,RenderEvent}.cpp src/graphics/utils/*.cpp src/math/*.cpp src/math/color/*.cpp src/media/codecs/vorbis/*.cpp \
+  src/system/{CFFI,CFFIPointer,ClipboardEvent,DisplayMode,Locale,SensorEvent,System,ValuePointer}.cpp src/ui/*Event.cpp \
+  src/utils/*.cpp src/utils/compress/Zlib.cpp $D/../compat/lime_gl_stubs.cpp; do
   [ -f $s ] || continue
-  clang++ $F '-DSDL_HINT_MOUSE_TOUCH_EVENTS="SDL_MOUSE_TOUCH_EVENTS"' -o $W/obj/$(echo $s | tr / _).o $s
+  clang++ $F '-DSDL_HINT_MOUSE_TOUCH_EVENTS="SDL_MOUSE_TOUCH_EVENTS"' -o $W/obj/$(basename $s .cpp).o $s
 done
 llvm-ar rcs $O/lib/liblime.a $W/obj/*.o

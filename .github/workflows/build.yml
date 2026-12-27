@@ -16,7 +16,7 @@ jobs:
         run: |
           echo "deb http://security.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal.list
           sudo apt-get update
-          sudo apt-get install -y clang lld libssl1.1
+          sudo apt-get install -y clang lld llvm cmake libssl1.1
 
       - name: Get OpenOrbis toolchain
         env:
@@ -39,26 +39,35 @@ jobs:
           git -C hsi fetch -q --depth 1 https://github.com/CodenameCrew/hscript-improved a92be278678afa96499aae3beed9c69dc6918eee
           git -C hsi checkout -q FETCH_HEAD
 
+      - name: Build audio and Lime libraries
+        run: |
+          bash deps/build-audio.sh libs
+          HXCPP="$PWD/hxcpp" bash deps/build-lime.sh libs
+          git init -q lime
+          git -C lime fetch -q --depth 1 https://github.com/openfl/lime cad525da567814e31e06a87a2bfe9de4d6a826a3
+          git -C lime checkout -q FETCH_HEAD
+
       - name: Build pkg
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
-          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp haxe-gpu/src -cp hsi -main Main --cpp out -D no-compilation -D HXCPP_M64 || echo "haxe exited non-zero after code generation"
+          HXCPP="$PWD/hxcpp" HAXE_STD_PATH="$PWD/haxe/std" haxe/haxe -cp lime-test/src -cp lime/src -main Main --cpp out \
+            -D no-compilation -D HXCPP_M64 -D native -D lime -D lime-cffi -D lime-native -D lime-openal -D lime-vorbis -D static_link \
+            --macro "lime._internal.macros.DefineMacro.run()" || echo "haxe exited non-zero after code generation"
           test -f out/src/Main.cpp && test -f out/src/__main__.cpp
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
-          SAMPLE="$OO_PS4_TOOLCHAIN/samples/piglet"
-          export EXTRA_LIBS="-lSceSystemService -lScePigletv2VSH" PAID=0x3800000000000035
-          export AUTHINFO=$(sed -n 's/^AUTHINFO *:= *"\(.*\)"/\1/p' "$SAMPLE/Makefile")
+          export EXTRA_LIBS="-L$PWD/libs/lib --whole-archive -llime --no-whole-archive -lopenal -lvorbisfile -lvorbis -logg -lz -lSceSystemService"
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
-          # package with the toolchain sample metadata and our executable
-          cp -r "$SAMPLE" pkg
-          rm -rf pkg/assets
+          # package with the toolchain sample metadata, our executable and our sounds
+          cp -r "$OO_PS4_TOOLCHAIN/samples/SDL2" pkg
+          rm -rf pkg/assets pkg/video.mp4
+          cp -r lime-test/assets pkg/assets
           cp out/eboot.bin pkg/eboot.bin
-          sed -i 's/OpenOrbis Piglet Sample/Codename PS4 GPU Test/' pkg/Makefile
+          sed -i 's/OpenOrbis SDL Sample/Codename PS4 Lime Test/' pkg/Makefile
           make -C pkg -o eboot.bin
-          cp pkg/*.pkg codename-gpu-test.pkg
+          cp pkg/*.pkg codename-lime-test.pkg
 
       - name: Publish pkg
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "test-${{ github.run_number }}" codename-gpu-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "GPU test"
+        run: gh release create "test-${{ github.run_number }}" codename-lime-test.pkg --title "PS4 test ${{ github.run_number }}" --notes "Lime audio and gamepad test"
