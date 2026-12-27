@@ -12,6 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Apply the shader patch
+        run: git apply --exclude=.github/workflows/build.yml ps4-shaders.patch
+
       - name: Install compiler and libssl 1.1 (needed by PkgTool)
         run: |
           echo "deb http://security.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal.list
@@ -62,10 +65,11 @@ jobs:
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
           # package with PS4GL_GNM's packer: it handles several asset folders
           mkdir -p shaders
-          for f in tex.vert tex.frag; do python3 libs/work/ps4gl/tools/shadersbC.py lime-test/shaders/$f -o shaders/$f.sb; done
+          python3 compat/make-shaders.py libs/work/ps4gl shaders $(find lime-test/shaders compat/gl-shaders -name '*.vert' -o -name '*.frag' 2>/dev/null)
           ADD=""
           for f in $(cd lime-test && find assets -type f); do ADD="$ADD --add lime-test/$f=$f"; done
           for f in shaders/*.sb; do ADD="$ADD --add $f=assets/$f"; done
+          for f in tex.vert tex.frag; do ADD="$ADD --add lime-test/shaders/$f=assets/shaders/$f"; done
           python3 libs/work/ps4gl/tools/mkpkg.py out/app.elf --title "Codename PS4" --title-id BREW00090 --icon branding/icon0.png -o pkgout $ADD
           cp pkgout/*.pkg codename-ps4.pkg
 
