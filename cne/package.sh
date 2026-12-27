@@ -7,7 +7,7 @@ T=$1; L=$2
 [ -d engine/assets ] || { echo "engine/assets is missing"; exit 1; }
 
 python3 compat/extract-shaders.py cne-out glsl
-python3 cne/shaders.py $L/work/ps4gl shaders glsl/* $(find compat/gl-shaders -name '*.vert' -o -name '*.frag' 2>/dev/null)
+python3 cne/shaders.py $L/work/ps4gl shaders glsl/* $(find compat/gl-shaders -name '*.vert' -o -name '*.frag' 2>/dev/null) || echo "WARNING: some shaders failed, packaging without them"
 
 ADD=()
 for f in shaders/*.sb; do ADD+=(--add "$f=assets/$f"); done
