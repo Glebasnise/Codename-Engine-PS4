@@ -159,7 +159,7 @@ index 0000000..2bc4f33
 +}
 diff --git a/flixel-test/src/Main.hx b/flixel-test/src/Main.hx
 new file mode 100644
-index 0000000..1c8c8c5
+index 0000000..9d9acfe
 --- /dev/null
 +++ b/flixel-test/src/Main.hx
 @@ -0,0 +1,53 @@
@@ -190,9 +190,9 @@ index 0000000..1c8c8c5
 +        box = new FlxSprite(540, 260).makeGraphic(200, 200, 0xFF4080FF);
 +        add(box);
 +        // colour test: red and green textures, then a white texture tinted red
-+        add(new FlxSprite(100, 40).makeGraphic(150, 150, 0xFFFF0000));
-+        add(new FlxSprite(300, 40).makeGraphic(150, 150, 0xFF00FF00));
-+        var tinted = new FlxSprite(500, 40).makeGraphic(150, 150, 0xFFFFFFFF);
++        add(new FlxSprite(100, 520).makeGraphic(150, 150, 0xFFFF0000));
++        add(new FlxSprite(300, 520).makeGraphic(150, 150, 0xFF00FF00));
++        var tinted = new FlxSprite(500, 520).makeGraphic(150, 150, 0xFFFFFFFF);
 +        tinted.color = 0xFF0000;
 +        add(tinted);
 +        Joystick.onConnect.add(connect);
