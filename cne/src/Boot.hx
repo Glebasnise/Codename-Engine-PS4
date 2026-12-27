@@ -23,6 +23,10 @@ class Boot {
 			untyped __cpp__("sceSystemServiceHideSplashScreen()");
 			step("CNE 1: window ready");
 
+			// writable folders for mods and addons (/app0 is read-only)
+			for (dir in ["/data/codename/mods", "/data/codename/addons"])
+				if (!sys.FileSystem.exists(dir)) sys.FileSystem.createDirectory(dir);
+
 			// the engine expects the library that a lime project normally registers
 			lime.utils.Assets.registerLibrary("default", new lime.utils.AssetLibrary());
 			step("CNE 2: asset library");
