@@ -9,6 +9,7 @@ clang++ $F -o $O/obj/ssl_stubs.o $HERE/ssl_stubs.cpp
 for s in $H/src/hx/zip/Zip.cpp $H/src/hx/zip/zlib/*.cpp; do
   clang++ $F -I$L/include -I$H/src/hx/zip -I$H/src/hx/zip/zlib -o $O/obj/zip_$(basename $s .cpp).o $s
 done
-clang++ $F -I$L/work/ps4gl/include -o $O/diag.o $HERE/../compat/diag.cpp
-export EXTRA_LIBS="-L$L/lib --whole-archive -llime --no-whole-archive -lvorbisfile -lvorbis -logg -lz -lSceSystemService -lSceSysmodule -lSceGnmDriver -lSceVideoOut -lSceAudioOut $O/diag.o"
+# first in link order, so "PS4 0" is logged before any of the engine's static initializers
+clang++ $F -I$L/work/ps4gl/include -o $O/obj/000_diag.o $HERE/../compat/diag.cpp
+export EXTRA_LIBS="-L$L/lib --whole-archive -llime --no-whole-archive -lvorbisfile -lvorbis -logg -lz -lSceSystemService -lSceSysmodule -lSceGnmDriver -lSceVideoOut -lSceAudioOut"
 bash $HERE/../build.sh $T $H $O
