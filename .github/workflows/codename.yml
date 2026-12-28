@@ -61,6 +61,14 @@ jobs:
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           bash cne/build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/libs"
 
+      # Flixel's own images, fonts and sounds: the game asks for them as flixel/...
+      - name: Add Flixel assets
+        run: |
+          mkdir -p engine/assets/flixel
+          cp -r flixel/assets/. engine/assets/flixel/
+          test -f engine/assets/flixel/images/logo/default.png
+          echo "asset files: $(find engine/assets -type f | wc -l)"
+
       - name: Build pkg
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
