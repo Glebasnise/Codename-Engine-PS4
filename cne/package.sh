@@ -15,7 +15,7 @@ while IFS= read -r -d '' f; do
   case $f in *[\&\<\>\"=]*) echo "SKIPPED (bad file name): $f"; continue;; esac
   ADD+=(--add "$f=assets/${f#engine/assets/}")
 # while debugging the startup, leave the heavy folders out; FULL=1 packs everything
-done < <(if [ "$FULL" = 1 ]; then find engine/assets -type f -print0; else find engine/assets -type f ! -path 'engine/assets/songs/*' ! -path 'engine/assets/music/*' ! -path 'engine/assets/videos/*' -print0; fi)
+done < <(if [ "$FULL" = 1 ]; then find engine/assets -type f -print0; else find engine/assets -type f ! -path 'engine/assets/songs/*' ! -path 'engine/assets/music/*' ! -path 'engine/assets/videos/*' ! -path 'engine/assets/images/*' ! -path 'engine/assets/sounds/*' -print0; fi)
 
 OO_PS4_TOOLCHAIN=$T python3 $L/work/ps4gl/tools/mkpkg.py cne-out/app.elf \
   --title "Codename Engine" --title-id BREW00091 --icon branding/icon0.png -o pkgout "${ADD[@]}"
