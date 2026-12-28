@@ -9,7 +9,7 @@ T=$1; L=$2
 python3 compat/extract-shaders.py cne-out glsl
 python3 cne/shaders.py $L/work/ps4gl shaders glsl/* $(find compat/gl-shaders -name '*.vert' -o -name '*.frag' 2>/dev/null) || echo "WARNING: some shaders failed, packaging without them"
 
-ADD=()
+ADD=(--add "cne/intro.mpg=assets/intro.mpg")
 for f in shaders/*.sb; do ADD+=(--add "$f=assets/$f"); done
 while IFS= read -r -d '' f; do
   case $f in *[\&\<\>\"=]*) echo "SKIPPED (bad file name): $f"; continue;; esac

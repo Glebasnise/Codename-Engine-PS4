@@ -28,5 +28,8 @@ for s in $H/src/hx/zip/Zip.cpp $H/src/hx/zip/zlib/*.cpp; do
 done
 # first in link order, so "PS4 0" is logged before any of the engine's static initializers
 clang++ $F -I$L/work/ps4gl/include -o $O/obj/000_diag.o $HERE/../compat/diag.cpp
+# the intro video player
+curl -sSfL https://raw.githubusercontent.com/phoboslab/pl_mpeg/c871f2be022ece7ef4f64230b4fb8e1fb9eb6023/pl_mpeg.h -o $O/pl_mpeg.h
+clang --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -O2 -c -isysroot $T -isystem $T/include -I$O -I$L/work/ps4gl/include -D_GNU_SOURCE -D_BSD_SOURCE -o $O/obj/intro.o $HERE/intro.c
 export EXTRA_LIBS="-L$L/lib --whole-archive -llime --no-whole-archive -lvorbisfile -lvorbis -logg -lz -lSceSystemService -lSceSysmodule -lSceGnmDriver -lSceVideoOut -lSceAudioOut"
 bash $HERE/../build.sh $T $H $O
