@@ -56,4 +56,5 @@ done
 C="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -isysroot $T -isystem $T/include -I$W/ps4gl/include -I$W/ps4gl/src -D_GNU_SOURCE -w"
 clang $C -o "$W/obj/OrbisAudioExt.o" "$W/orbis/OrbisAudioExt.c"
 clang $C -o "$W/obj/ps4_gl_extra.o" "$D/../compat/ps4_gl_extra.c"
+clang $C -o "$W/obj/ps4_shaders.o" "$D/../compat/ps4_shaders.c"
 llvm-ar rcs "$O/lib/liblime.a" "$W"/obj/*.o
