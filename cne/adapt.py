@@ -72,3 +72,21 @@ for path in glob.glob(engine + "**/*.hx", recursive=True):
         open(path, "w", encoding="utf-8").write(new)
         count += n
 assert count, "no three-argument asset calls found"
+
+# Startup marks: the last "CNE Mx" / "CNE Sx" line in log.txt names the step that crashes.
+main = engine + "backend/system/Main.hx"
+def mark(before, name):
+    edit(main, before, 'Boot.step("CNE %s");\n\t\t%s' % (name, before))
+mark("CrashHandler.init();", "M1 crash handler")
+mark("addChild(game = new FunkinGame(", "M2 game")
+mark("addChild(framerateSprite = new", "M3 fps counter")
+mark("SystemInfo.init();", "M4 system info")
+mark("WindowUtils.init();", "S1 window utils")
+mark("FunkinCache.init();", "S2 cache")
+mark("Paths.assetsTree = new AssetsLibraryList();", "S3 assets")
+mark("ShaderResizeFix.init();", "S4 logs and paths")
+mark("hscript.Interp.importRedirects =", "S5 scripts")
+mark("funkin.options.PlayerSettings.init();", "S6 player settings")
+mark("Conductor.init();", "S7 conductor")
+mark("ModsFolder.init();", "S8 mods")
+mark("initTransition();\n\t}", "S9 transition")
