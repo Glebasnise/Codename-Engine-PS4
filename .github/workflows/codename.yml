@@ -15,7 +15,7 @@ jobs:
 
       - name: Apply patches
         run: |
-          for p in ps4-shaders.patch ps4-flixel.patch; do git apply --exclude=.github/workflows/build.yml $p; done
+          for p in ps4-shaders.patch ps4-flixel.patch; do git apply --exclude=.github/workflows/build.yml "$p"; done
 
       - name: Unpack update
         run: if [ -f cne/update.zip ]; then unzip -o cne/update.zip; fi
@@ -61,13 +61,16 @@ jobs:
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           bash cne/build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/libs"
 
-      # Flixel's own images, fonts and sounds: the game asks for them as flixel/...
-      - name: Add Flixel assets
+      # Flixel assets are requested with IDs beginning `flixel/...`.
+      - name: Prepare complete runtime assets and Lime manifest
         run: |
           mkdir -p engine/assets/flixel
           cp -r flixel/assets/. engine/assets/flixel/
           test -f engine/assets/flixel/images/logo/default.png
+          python3 cne/make-manifest.py engine/assets
+          test -s engine/assets/library.json
           echo "asset files: $(find engine/assets -type f | wc -l)"
+          echo "manifest entries: $(python3 -c 'import json; print(len(json.load(open("engine/assets/library.json"))["assets"]))')"
 
       - name: Build pkg
         env:
@@ -84,4 +87,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create engine-${{ github.run_number }} codename-engine.pkg --target "$GITHUB_SHA" --title "Codename Engine PS4, test ${{ github.run_number }}" --notes "Debug build of Codename Engine 1.0.1 for PS4. Not playable yet."
+          gh release create engine-${{ github.run_number }} codename-engine.pkg --target "$GITHUB_SHA" --title "Codename Engine PS4, test ${{ github.run_number }}" --notes "Debug build of Codename Engine 1.0.1 for PS4. Runtime asset registration and packaging updated; hardware testing still required."
