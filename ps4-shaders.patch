@@ -176,16 +176,3 @@ index 0000000..8295881
 +    diagStep(message);
 +}
 +
-diff --git a/deps/build-lime.sh b/deps/build-lime.sh
-index 7c783fe..9db3759 100644
---- a/deps/build-lime.sh
-+++ b/deps/build-lime.sh
-@@ -37,4 +37,5 @@ for s in "$W/ps4gl/src/ps4gl.cpp" "$W/orbis/OrbisAudio.cpp" "$W/orbis/OrbisGlStubs.cpp"; do
- done
- C="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -isysroot $T -isystem $T/include -I$W/ps4gl/include -I$W/ps4gl/src -D_GNU_SOURCE -w"
--clang $C -o "$W/obj/OrbisAudioExt.o" "$W/orbis/OrbisAudioExt.c"
--clang $C -o "$W/obj/ps4_gl_extra.o" "$D/../compat/ps4_gl_extra.c"
-+clang $C -o "$W/obj/OrbisAudioExt.o" "$W/orbis/OrbisAudioExt.c"
-+clang $C -o "$W/obj/ps4_gl_extra.o" "$D/../compat/ps4_gl_extra.c"
-+clang $C -o "$W/obj/ps4_shaders.o" "$D/../compat/ps4_shaders.c"
- llvm-ar rcs "$O/lib/liblime.a" "$W"/obj/*.o
