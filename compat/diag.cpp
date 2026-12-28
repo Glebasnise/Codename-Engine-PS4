@@ -16,6 +16,7 @@
 static char lines[ROWS][COLS + 1];
 static int used;
 static bool changed;
+static bool drawn;   // until the first frame the on-screen log cannot be seen
 
 static void addLine(const char* text, int n) {
     if (used == ROWS) {
@@ -46,7 +47,11 @@ extern "C" void diagStep(const char* text) {
         fprintf(file, "%s\n", text);
         fclose(file);
     }
-    if (strstr(text, "screen init failed")) notify(text);
+    // before the first frame show notifications, and give each time to appear before a crash
+    if (!drawn) {
+        notify(text);
+        sceKernelUsleep(1500000);
+    }
     int length = (int)strlen(text);
     for (int at = 0; at < length; at += COLS)
         addLine(text + at, length - at < COLS ? length - at : COLS);
@@ -57,6 +62,7 @@ extern "C" void diagDraw() {
     static GLuint texture, frame;
     static unsigned int pixels[H][W];
     if (!used) return;
+    drawn = true;
     if (!texture) {
         glGenTextures(1, &texture);
         glGenFramebuffers(1, &frame);
@@ -80,3 +86,6 @@ extern "C" void diagDraw() {
     glBlitFramebuffer(0, 0, W, H, 20, 1060 - H * 2, 20 + W * 2, 1060, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(0x8CA8, 0);
 }
+
+// written while the program is still loading: tells a failed load from a crash before main
+static struct Started { Started() { diagStep("PS4 0: process started"); } } started;
