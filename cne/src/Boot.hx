@@ -12,6 +12,7 @@ class Boot {
 		untyped __cpp__("diagStep({0}.utf8_str())", text);
 
 	static function main() {
+		step("CNE 0: main started");
 		try {
 			var app = new openfl.display.Application();
 			app.meta.set("title", "Friday Night Funkin' - Codename Engine");
