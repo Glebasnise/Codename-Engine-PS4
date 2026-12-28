@@ -13,8 +13,14 @@ original = base.simplify
 
 
 def simplify(source):
+    s = original(source)
+    # it cannot pass arrays between stages: one variable per element (blur shaders)
+    for m in list(re.finditer(r'varying\s+(\w+)\s+(\w+)\s*\[\s*(\d+)\s*\]\s*;', s)):
+        kind, name, count = m.group(1), m.group(2), int(m.group(3))
+        s = s.replace(m.group(0), ''.join('varying %s %s_%d;\n' % (kind, name, i) for i in range(count)))
+        s = re.sub(r'\b%s\s*\[\s*(\d+)\s*\]' % name, lambda n: '%s_%s' % (name, n.group(1)), s)
     # the converter's entry point already has a parameter called r
-    return re.sub(r'(?<![.\w])r\b', 'radius_', original(source))
+    return re.sub(r'(?<![.\w])r\b', 'radius_', s)
 
 
 base.simplify = simplify
