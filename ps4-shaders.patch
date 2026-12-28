@@ -14,7 +14,7 @@ index 4998da9..0ddc334 100644
 +          for f in tex.vert tex.frag; do ADD="$ADD --add lime-test/shaders/$f=assets/shaders/$f"; done
            python3 libs/work/ps4gl/tools/mkpkg.py out/app.elf --title "Codename PS4" --title-id BREW00090 --icon branding/icon0.png -o pkgout $ADD
            cp pkgout/*.pkg codename-ps4.pkg
- 
+
 diff --git a/compat/make-shaders.py b/compat/make-shaders.py
 new file mode 100644
 index 0000000..0ac8a02
@@ -91,6 +91,7 @@ index 0000000..0ac8a02
 +
 +if __name__ == '__main__':
 +    main()
++
 diff --git a/compat/patch-lime-ps4.py b/compat/patch-lime-ps4.py
 index 1a6ceae..42b7bbc 100644
 --- a/compat/patch-lime-ps4.py
@@ -98,7 +99,7 @@ index 1a6ceae..42b7bbc 100644
 @@ -79,6 +79,15 @@ open(root + g, 'w').write(s)
  patch('backend/sdl/SDLApplication.cpp', 'namespace lime {', 'extern "C" void diagStep(const char*);\n\n', True)
  patch('backend/sdl/SDLApplication.cpp', 'void SDLApplication::SetFrameRate (double frameRate) {\n', '\n\t\tdiagStep ("PS4 W4: frame rate");\n')
- 
+
 +# no GLSL compiler: sources are swapped for prebuilt binaries (compat/ps4_shaders.c)
 +s = open(root + g).read()
 +call = 'void lime_gl_shader_source (int handle, HxString source) {\n'
@@ -111,6 +112,7 @@ index 1a6ceae..42b7bbc 100644
  # SDL must not take the screen before PS4GL does: no video subsystem, input and timers only
  a = 'backend/sdl/SDLApplication.cpp'
  s = open(root + a).read()
+
 diff --git a/compat/ps4_shaders.c b/compat/ps4_shaders.c
 new file mode 100644
 index 0000000..8295881
@@ -173,38 +175,17 @@ index 0000000..8295881
 +    snprintf(message, sizeof(message), "PS4: no shader, saved %s", path + 15);
 +    diagStep(message);
 +}
++
 diff --git a/deps/build-lime.sh b/deps/build-lime.sh
 index 7c783fe..9db3759 100644
 --- a/deps/build-lime.sh
 +++ b/deps/build-lime.sh
-@@ -40,4 +40,5 @@ done
+@@ -37,4 +37,5 @@ for s in "$W/ps4gl/src/ps4gl.cpp" "$W/orbis/OrbisAudio.cpp" "$W/orbis/OrbisGlStubs.cpp"; do
+ done
  C="--target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c -isysroot $T -isystem $T/include -I$W/ps4gl/include -I$W/ps4gl/src -D_GNU_SOURCE -w"
- clang $C -o $W/obj/OrbisAudioExt.o $W/orbis/OrbisAudioExt.c
- clang $C -o $W/obj/ps4_gl_extra.o $D/../compat/ps4_gl_extra.c
-+clang $C -o $W/obj/ps4_shaders.o $D/../compat/ps4_shaders.c
- llvm-ar rcs $O/lib/liblime.a $W/obj/*.o
-diff --git a/lime-test/src/Main.hx b/lime-test/src/Main.hx
-index 118a7e4..e73a37a 100644
---- a/lime-test/src/Main.hx
-+++ b/lime-test/src/Main.hx
-@@ -64,16 +64,16 @@ class Main extends Application {
-     }
- 
-     function shader(type:Int, file:String):GLShader {
--        var code = sys.io.File.getBytes("/app0/assets/shaders/" + file);
-         var result = GL.createShader(type);
--        GL.shaderBinary([result], 0, lime.utils.Bytes.fromBytes(code), code.length);
-+        GL.shaderSource(result, sys.io.File.getContent("/app0/assets/shaders/" + file));
-+        GL.compileShader(result);
-         return result;
-     }
- 
-     function setup() {
-         program = GL.createProgram();
--        GL.attachShader(program, shader(GL.VERTEX_SHADER, "tex.vert.sb"));
--        GL.attachShader(program, shader(GL.FRAGMENT_SHADER, "tex.frag.sb"));
-+        GL.attachShader(program, shader(GL.VERTEX_SHADER, "tex.vert"));
-+        GL.attachShader(program, shader(GL.FRAGMENT_SHADER, "tex.frag"));
-         GL.linkProgram(program);
-         posLocation = GL.getAttribLocation(program, "a_pos");
-         uvLocation = GL.getAttribLocation(program, "a_uv");
+-clang $C -o "$W/obj/OrbisAudioExt.o" "$W/orbis/OrbisAudioExt.c"
+-clang $C -o "$W/obj/ps4_gl_extra.o" "$D/../compat/ps4_gl_extra.c"
++clang $C -o "$W/obj/OrbisAudioExt.o" "$W/orbis/OrbisAudioExt.c"
++clang $C -o "$W/obj/ps4_gl_extra.o" "$D/../compat/ps4_gl_extra.c"
++clang $C -o "$W/obj/ps4_shaders.o" "$D/../compat/ps4_shaders.c"
+ llvm-ar rcs "$O/lib/liblime.a" "$W"/obj/*.o
