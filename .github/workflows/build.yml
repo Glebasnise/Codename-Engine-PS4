@@ -16,7 +16,9 @@ jobs:
 
       - name: Apply patches
         run: |
-          for p in ps4-shaders.patch ps4-flixel.patch; do git apply --exclude=.github/workflows/build.yml $p; done
+          for p in ps4-shaders.patch ps4-flixel.patch; do
+            git apply --exclude=.github/workflows/build.yml --exclude=compat/patch-lime-ps4.py "$p"
+          done
 
       - name: Use chart and music test
         run: |
