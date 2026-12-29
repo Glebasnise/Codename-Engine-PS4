@@ -62,6 +62,14 @@ class PlayState extends FlxState {
 
         FlxG.cameras.bgColor = 0xFF101820;
 
+        // colour test: red green blue white / yellow cyan magenta grey
+        var test = [0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF, 0xFFFFFF00, 0xFF00FFFF, 0xFFFF00FF, 0xFF808080];
+        for (i in 0...test.length) {
+            var square = new FlxSprite(900 + (i % 4) * 90, 40 + Std.int(i / 4) * 90);
+            square.makeGraphic(80, 80, test[i]);
+            add(square);
+        }
+
         counter = new FlxSprite(24, 24);
         counter.makeGraphic(320, 140, 0x00000000, true);
         add(counter);
