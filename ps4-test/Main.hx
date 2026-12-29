@@ -40,15 +40,21 @@ class PlayState extends FlxState {
     var shown:String = "";
 
     static var GLYPHS:Map<String, Array<Int>> = [
-        "0" => [7,5,5,5,7], "1" => [2,6,2,2,7], "2" => [7,1,7,4,7], "3" => [7,1,7,1,7], "4" => [5,5,7,1,1],
-        "5" => [7,4,7,1,7], "6" => [7,4,7,5,7], "7" => [7,1,1,1,1], "8" => [7,5,7,5,7], "9" => [7,5,7,1,7],
-        "P" => [7,5,7,4,4], "R" => [6,5,6,5,5], "E" => [7,4,7,4,7], "S" => [7,4,7,1,7], "H" => [5,5,7,5,5],
-        "I" => [7,2,2,2,7], "T" => [7,2,2,2,2], "M" => [5,7,7,5,5]
+        "0" => [7,5,5,5,7], "1" => [2,6,2,2,7],
+        "2" => [7,1,7,4,7], "3" => [7,1,7,1,7],
+        "4" => [5,5,7,1,1], "5" => [7,4,7,1,7],
+        "6" => [7,4,7,5,7], "7" => [7,1,1,1,1],
+        "8" => [7,5,7,5,7], "9" => [7,5,7,1,7],
+        "P" => [7,5,7,4,4], "R" => [6,5,6,5,5],
+        "E" => [7,4,7,4,7], "S" => [7,4,7,1,7],
+        "H" => [5,5,7,5,5], "I" => [7,2,2,2,7],
+        "T" => [7,2,2,2,2], "M" => [5,7,7,5,5]
     ];
 
     var laneX:Array<Float> = [422, 542, 662, 782];
     var dirs = ["LEFT", "DOWN", "UP", "RIGHT"];
     var colors = ["purple", "blue", "green", "red"];
+
     var atlas:FlxAtlasFrames;
     var receptors:Array<FlxSprite> = [];
     var holdLayer:FlxGroup;
@@ -61,8 +67,10 @@ class PlayState extends FlxState {
 
         // Colour test squares
         var test = [
-            0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF,
-            0xFFFFFF00, 0xFF00FFFF, 0xFFFF00FF, 0xFF808080
+            0xFFFF0000, 0xFF00FF00,
+            0xFF0000FF, 0xFFFFFFFF,
+            0xFFFFFF00, 0xFF00FFFF,
+            0xFFFF00FF, 0xFF808080
         ];
 
         for (i in 0...test.length) {
@@ -81,9 +89,7 @@ class PlayState extends FlxState {
 
         atlas = loadArrows();
 
-        // PS4 ATLAS DIAGNOSTIC:
-        // Top row: coloured note frames directly from the atlas.
-        // Bottom row: original arrow frames directly from the atlas.
+        // Original atlas previews
         for (i in 0...4) {
             var notePreview = piece(colors[i] + "0");
             notePreview.visible = true;
@@ -104,11 +110,43 @@ class PlayState extends FlxState {
             add(arrowPreview);
         }
 
-        Boot.step("PS4 T0: atlas previews added");
+        // =====================================
+        // SHADER A/B COMPARISON
+        // LEFT  = standard Flixel shader
+        // RIGHT = raw texture shader
+        // =====================================
+
+        var normalCompare = arrow();
+        normalCompare.animation.addByPrefix(
+            "static",
+            "arrowLEFT",
+            24,
+            false
+        );
+        normalCompare.animation.play("static");
+        normalCompare.scale.set(0.55, 0.55);
+        place(normalCompare, 285, 485);
+        add(normalCompare);
+
+        var rawCompare = arrow();
+        rawCompare.animation.addByPrefix(
+            "static",
+            "arrowLEFT",
+            24,
+            false
+        );
+        rawCompare.animation.play("static");
+        rawCompare.scale.set(0.55, 0.55);
+        rawCompare.shader = new RawTextureShader();
+        place(rawCompare, 565, 485);
+        add(rawCompare);
+
+        Boot.step("PS4 T0: LEFT=FLIXEL RIGHT=RAW");
 
         holdLayer = new FlxGroup();
         add(holdLayer);
 
+        // Receptors
         for (i in 0...4) {
             var receptor = arrow();
             var dir = dirs[i].toLowerCase();
@@ -116,9 +154,11 @@ class PlayState extends FlxState {
             receptor.animation.addByPrefix(
                 "static", "arrow" + dirs[i], 24, false
             );
+
             receptor.animation.addByPrefix(
                 "press", dir + " press", 24, false
             );
+
             receptor.animation.addByPrefix(
                 "confirm", dir + " confirm", 24, false
             );
@@ -149,12 +189,18 @@ class PlayState extends FlxState {
 
     function loadArrows():FlxAtlasFrames {
         var base = "/app0/assets/images/game/notes/default";
-        var image = openfl.display.BitmapData.fromFile(base + ".png");
+        var image = openfl.display.BitmapData.fromFile(
+            base + ".png"
+        );
 
         if (image == null)
             Boot.step("MISSING " + base + ".png");
 
-        var graphic = FlxG.bitmap.add(image, false, "arrows");
+        var graphic = FlxG.bitmap.add(
+            image,
+            false,
+            "arrows"
+        );
 
         return FlxAtlasFrames.fromSparrow(
             graphic,
@@ -172,13 +218,22 @@ class PlayState extends FlxState {
 
     function piece(prefix:String):FlxSprite {
         var sprite = arrow();
-        sprite.animation.addByPrefix("idle", prefix, 24, false);
+        sprite.animation.addByPrefix(
+            "idle",
+            prefix,
+            24,
+            false
+        );
         sprite.animation.play("idle");
         sprite.visible = false;
         return sprite;
     }
 
-    function place(sprite:FlxSprite, x:Float, y:Float):Void {
+    function place(
+        sprite:FlxSprite,
+        x:Float,
+        y:Float
+    ):Void {
         sprite.x = x - sprite.frameWidth / 2;
         sprite.y = y - sprite.frameHeight / 2;
     }
@@ -216,7 +271,10 @@ class PlayState extends FlxState {
                         ? "pruple end hold"
                         : colors[lane] + " hold end";
 
-                    hold = piece(colors[lane] + " hold piece");
+                    hold = piece(
+                        colors[lane] + " hold piece"
+                    );
+
                     hold.scale.y = length / hold.frameHeight;
 
                     tail = piece(end);
@@ -241,6 +299,7 @@ class PlayState extends FlxState {
             }
 
             trace("Chart loaded: " + notes.length + " notes");
+
         } catch (e:Dynamic) {
             Boot.step("CHART ERROR: " + Std.string(e));
         }
@@ -259,6 +318,7 @@ class PlayState extends FlxState {
 
             music = new AudioSource(buffer);
             music.play();
+
         } catch (e:Dynamic) {
             Boot.step("AUDIO ERROR: " + Std.string(e));
         }
@@ -334,6 +394,7 @@ class PlayState extends FlxState {
             var distance = note.time - songTime;
             var x = laneX[note.lane];
             var y = RECEPTOR_Y - distance * SCROLL_SPEED;
+
             var onScreen = y > -100 && y - note.length < 820;
 
             note.sprite.visible = onScreen;
@@ -342,12 +403,17 @@ class PlayState extends FlxState {
             if (note.hold != null) {
                 note.hold.visible = note.tail.visible = onScreen;
 
-                place(note.hold, x, y - note.length / 2);
+                place(
+                    note.hold,
+                    x,
+                    y - note.length / 2
+                );
 
                 place(
                     note.tail,
                     x,
-                    y - note.length - note.tail.frameHeight * SIZE / 2
+                    y - note.length -
+                    note.tail.frameHeight * SIZE / 2
                 );
             }
 
@@ -374,13 +440,18 @@ class PlayState extends FlxState {
         var cell = 8;
         var pixels = counter.pixels;
 
-        pixels.fillRect(pixels.rect, 0x00000000);
+        pixels.fillRect(
+            pixels.rect,
+            0x00000000
+        );
 
         var rows = text.split("\n");
 
         for (line in 0...rows.length) {
             for (i in 0...rows[line].length) {
-                var glyph = GLYPHS.get(rows[line].charAt(i));
+                var glyph = GLYPHS.get(
+                    rows[line].charAt(i)
+                );
 
                 if (glyph == null)
                     continue;
@@ -413,5 +484,26 @@ class PlayState extends FlxState {
         }
 
         super.destroy();
+    }
+}
+
+// =============================================
+// RAW TEXTURE SHADER
+// Samples the texture without Flixel color effects
+// =============================================
+
+class RawTextureShader extends openfl.display.GraphicsShader {
+    @:glFragmentSource("
+#pragma header
+
+void main(void)
+{
+    gl_FragColor = texture2D(
+        bitmap,
+        openfl_TextureCoordv
+    );
+}")
+    public function new() {
+        super();
     }
 }
