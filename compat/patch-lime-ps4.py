@@ -1,4 +1,3 @@
-
 """
 Turns Lime's SDL window into a PS4 one and forwards PS4 joystick input
 to Lime's Gamepad API.
@@ -88,7 +87,7 @@ s = s.replace(
     '#if defined(HX_LINUX) && !defined(LIME_PS4)\n\n\t\t\tOpenGLBindings::handle'
 )
 
-call = 'void lime_gl_get_string (int pname) {\n'
+call = 'value lime_gl_get_string (int pname) {\n'
 if s.count(call) != 1:
     sys.exit('lime_gl_get_string not found')
 
