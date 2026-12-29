@@ -1,4 +1,3 @@
-
 """
 PS4 Lime SDL compatibility patch.
 Enables joystick/controller events and adds safe device detection.
@@ -12,8 +11,19 @@ root = sys.argv[1] + '/project/src/'
 def patch(path, anchor, add, before=False):
     p = root + path
     s = open(p).read()
+
+    # Cleanup: remove literal backslash-n left by older buggy patcher versions
+    # (only when immediately preceding the anchor we are about to match).
+    s = s.replace('\\n' + anchor, anchor)
+
     if anchor not in s:
         sys.exit('anchor not found in %s: %r' % (path, anchor))
+
+    # Idempotency: if the patch is already applied, do nothing.
+    if add in s:
+        open(p, 'w').write(s)
+        return
+
     s = s.replace(anchor, add + anchor if before else anchor + add, 1)
     open(p, 'w').write(s)
 
@@ -145,7 +155,7 @@ method('double SDLWindow::GetScale ()', 'return 1;')
 method('SDLWindow::~SDLWindow ()', 'return;')
 
 method('const char* SDLWindow::GetContextType ()',
-       'diagStep ("PS4 W1: context type");')
+       'diagStep ("PS4 W1: context type"); return "OpenGL";')
 
 method('void SDLWindow::SetTextInputEnabled (bool enabled)',
        'diagStep ("PS4 W2: text input");')
@@ -156,7 +166,14 @@ method('void SDLWindow::SetTextInputEnabled (bool enabled)',
 # ------------------------------------------------------------
 
 g = 'graphics/opengl/OpenGLBindings.cpp'
-s = open(root + g).read()
+
+# Cleanup: remove literal \n before namespace lime { (old patcher bug)
+p = root + g
+s = open(p).read()
+s = s.replace('\\nnamespace lime {', 'namespace lime {')
+open(p, 'w').write(s)
+
+s = open(p).read()
 
 start = s.index('void lime_gl_shader_binary (value shaders')
 guard = s.index('#ifdef LIME_GLES3_API', start)
@@ -190,10 +207,11 @@ s = s.replace(
     1
 )
 
+# FIX: use real newline escapes, not literal backslash-n text.
 s = s.replace(
     'namespace lime {',
-    'extern "C" void diagStep(const char*);\\n'
-    'extern "C" void ps4ShaderSource(unsigned int, const char*);\\n\\n'
+    'extern "C" void diagStep(const char*);\n'
+    'extern "C" void ps4ShaderSource(unsigned int, const char*);\n\n'
     'namespace lime {',
     1
 )
@@ -228,8 +246,16 @@ open(root + g, 'w').write(s)
 
 a = 'backend/sdl/SDLApplication.cpp'
 
+# Cleanup: remove literal \n before namespace lime { (old patcher bug)
+p = root + a
+s = open(p).read()
+if '\\nnamespace lime {' in s:
+    s = s.replace('\\nnamespace lime {', 'namespace lime {')
+    open(p, 'w').write(s)
+
+# FIX: insert two real newline characters before namespace.
 patch(a, 'namespace lime {',
-      'extern "C" void diagStep(const char*);\n\\n', True)
+      'extern "C" void diagStep(const char*);\n\n', True)
 
 patch(a, 'void SDLApplication::SetFrameRate (double frameRate) {\n',
       '\n        diagStep ("PS4 W4: frame rate");\n')
@@ -242,14 +268,9 @@ call = 'if (SDL_Init (initFlags) != 0) {'
 if call not in s or 'SDL_INIT_VIDEO' not in s:
     sys.exit('SDL_Init not found')
 
-s = s.replace(
-    call,
-    '#ifdef LIME_PS4\n'
-    '\t\tinitFlags &= ~SDL_INIT_VIDEO;\n'
-    '\t\tinitFlags |= SDL_INIT_EVENTS;\n'
-    '\t\t#endif\n\t\t' + call,
-    1
-)
+# NOTE: Do NOT disable SDL_INIT_VIDEO. SDLWindow already takes the PS4
+# branch and returns before SDL_CreateWindow; video subsystem is still
+# needed for SDL_PumpEvents / keyboard / mouse events on some ports.
 
 # Make sure SDL joystick and controller events are enabled.
 anchor = 'SDLJoystick::Init ();\n'
@@ -264,6 +285,17 @@ discovery = '''
         SDL_GameControllerEventState (SDL_ENABLE);
         SDL_PumpEvents ();
 
+        // Register DualShock 4 mapping (USB) so SDL_IsGameController
+        // returns true and ProcessGamepadEvent handles the pad.
+        SDL_GameControllerAddMapping (
+            "030000004c050000cc09000000000000,PS4 Controller,"
+            "a:b0,b:b1,back:b8,dpdown:b14,dpleft:b15,dpright:b13,"
+            "dpup:b12,guide:b16,leftshoulder:b4,leftstick:b10,"
+            "lefttrigger:b6,leftx:a0,lefty:a1,rightshoulder:b5,"
+            "rightstick:b11,righttrigger:b7,rightx:a2,righty:a3,"
+            "start:b9,x:b2,y:b3,"
+        );
+
         int joystickCount = SDL_NumJoysticks ();
 
         char countMsg[128];
@@ -275,7 +307,6 @@ discovery = '''
         for (int i = 0; i < joystickCount; i++) {
 
             const char* name = SDL_JoystickNameForIndex(i);
-            SDL_JoystickGUID guid = SDL_JoystickGetDeviceGUID(i);
 
             char msg[256];
             snprintf (msg, sizeof(msg),
@@ -289,14 +320,18 @@ discovery = '''
             SDL_zero (added);
             added.type = SDL_JOYDEVICEADDED;
             added.jdevice.which = i;
-            SDL_PushEvent (&added);
+            if (SDL_PushEvent (&added) != 1) {
+                diagStep ("PS4 INPUT: failed to push JOYDEVICEADDED");
+            }
 
             if (SDL_IsGameController(i)) {
                 SDL_Event controllerAdded;
                 SDL_zero (controllerAdded);
                 controllerAdded.type = SDL_CONTROLLERDEVICEADDED;
                 controllerAdded.cdevice.which = i;
-                SDL_PushEvent (&controllerAdded);
+                if (SDL_PushEvent (&controllerAdded) != 1) {
+                    diagStep ("PS4 INPUT: failed to push CONTROLLERDEVICEADDED");
+                }
             }
         }
 
@@ -304,106 +339,6 @@ discovery = '''
 '''
 
 s = s.replace(anchor, anchor + discovery, 1)
-open(p, 'w').write(s)
-
-
-# ------------------------------------------------------------
-# Forward raw joystick buttons to Lime Gamepad API
-# ------------------------------------------------------------
-
-p = root + a
-s = open(p).read()
-
-old = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
-
-\t\t\t\t\t}
-\t\t\t\t\tbreak;
-
-\t\t\t\tcase SDL_JOYBUTTONUP:"""
-
-new = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
-
-\t\t\t\t\t\tgamepadEvent.type = GAMEPAD_BUTTON_DOWN;
-\t\t\t\t\t\tgamepadEvent.button = event->jbutton.button;
-\t\t\t\t\t\tgamepadEvent.id = event->jbutton.which;
-\t\t\t\t\t\tGamepadEvent::Dispatch (&gamepadEvent);
-
-\t\t\t\t\t}
-\t\t\t\t\tbreak;
-
-\t\t\t\tcase SDL_JOYBUTTONUP:"""
-
-if 'gamepadEvent.type = GAMEPAD_BUTTON_DOWN;' not in s:
-    if old not in s:
-        sys.exit('Joystick button-down anchor not found')
-    s = s.replace(old, new, 1)
-
-
-old = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
-
-\t\t\t\t\t}
-\t\t\t\t\tbreak;
-
-\t\t\t\tcase SDL_JOYHATMOTION:"""
-
-new = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
-
-\t\t\t\t\t\tgamepadEvent.type = GAMEPAD_BUTTON_UP;
-\t\t\t\t\t\tgamepadEvent.button = event->jbutton.button;
-\t\t\t\t\t\tgamepadEvent.id = event->jbutton.which;
-\t\t\t\t\t\tGamepadEvent::Dispatch (&gamepadEvent);
-
-\t\t\t\t\t}
-\t\t\t\t\tbreak;
-
-\t\t\t\tcase SDL_JOYHATMOTION:"""
-
-if 'gamepadEvent.type = GAMEPAD_BUTTON_UP;' not in s:
-    if old not in s:
-        sys.exit('Joystick button-up anchor not found')
-    s = s.replace(old, new, 1)
-
-
-old = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
-
-\t\t\t\t\t}
-\t\t\t\t\tbreak;
-
-\t\t\t\tcase SDL_JOYDEVICEREMOVED:"""
-
-new = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
-
-\t\t\t\t\t\tgamepadEvent.type = GAMEPAD_CONNECT;
-\t\t\t\t\t\tgamepadEvent.id = joystickEvent.id;
-\t\t\t\t\t\tGamepadEvent::Dispatch (&gamepadEvent);
-
-\t\t\t\t\t}
-\t\t\t\t\tbreak;
-
-\t\t\t\tcase SDL_JOYDEVICEREMOVED:"""
-
-if 'gamepadEvent.type = GAMEPAD_CONNECT;' not in s:
-    if old not in s:
-        sys.exit('Joystick connect anchor not found')
-    s = s.replace(old, new, 1)
-
-
-old = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
-\t\t\t\t\tSDLJoystick::Disconnect (event->jdevice.which);"""
-
-new = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
-
-\t\t\t\t\t\tgamepadEvent.type = GAMEPAD_DISCONNECT;
-\t\t\t\t\t\tgamepadEvent.id = event->jdevice.which;
-\t\t\t\t\t\tGamepadEvent::Dispatch (&gamepadEvent);
-
-\t\t\t\t\t\tSDLJoystick::Disconnect (event->jdevice.which);"""
-
-if 'gamepadEvent.type = GAMEPAD_DISCONNECT;' not in s:
-    if old not in s:
-        sys.exit('Joystick disconnect anchor not found')
-    s = s.replace(old, new, 1)
-
 open(p, 'w').write(s)
 
 print('PS4 joystick/controller input patch installed')
