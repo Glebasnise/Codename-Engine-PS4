@@ -229,7 +229,7 @@ open(root + g, 'w').write(s)
 a = 'backend/sdl/SDLApplication.cpp'
 
 patch(a, 'namespace lime {',
-      'extern "C" void diagStep(const char*);\\n\\n', True)
+      'extern "C" void diagStep(const char*);\n\\n', True)
 
 patch(a, 'void SDLApplication::SetFrameRate (double frameRate) {\n',
       '\n        diagStep ("PS4 W4: frame rate");\n')
