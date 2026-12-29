@@ -15,6 +15,9 @@ jobs:
       - name: Apply patches
         run: |
           for p in ps4-shaders.patch ps4-flixel.patch; do git apply --exclude=.github/workflows/build.yml $p; done
+                - name: Use chart and music test
+        run: |
+          cp ps4-test/Main.hx flixel-test/src/Main.hx
 
       - name: Install compiler and libssl 1.1 (needed by PkgTool)
         run: |
@@ -72,6 +75,14 @@ jobs:
           python3 compat/make-shaders.py libs/work/ps4gl shaders glsl/* $(find compat/gl-shaders -name '*.vert' -o -name '*.frag' 2>/dev/null)
           ADD=""
           for f in shaders/*.sb; do ADD="$ADD --add $f=assets/$f"; done
+                    for f in \
+            assets/songs/Irida/song/Inst.ogg \
+            assets/songs/Irida/charts/Hard.json \
+            assets/images/game/notes/default.png \
+            assets/images/game/notes/default.xml
+          do
+            ADD="$ADD --add $f=$f"
+          done
           # package with PS4GL_GNM's packer: it handles several asset folders
           python3 libs/work/ps4gl/tools/mkpkg.py out/app.elf --title "Codename PS4" --title-id BREW00090 --icon branding/icon0.png -o pkgout $ADD
           cp pkgout/*.pkg codename-ps4.pkg
