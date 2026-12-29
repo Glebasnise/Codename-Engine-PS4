@@ -1,4 +1,6 @@
+
 name: Build PS4 app
+
 on:
   push:
   workflow_dispatch:
@@ -15,6 +17,10 @@ jobs:
       - name: Apply patches
         run: |
           for p in ps4-shaders.patch ps4-flixel.patch; do git apply --exclude=.github/workflows/build.yml $p; done
+
+      - name: Use chart and music test
+        run: |
+          cp ps4-test/Main.hx flixel-test/src/Main.hx
 
       - name: Install compiler and libssl 1.1 (needed by PkgTool)
         run: |
@@ -67,12 +73,22 @@ jobs:
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
           export EXTRA_LIBS="-L$PWD/libs/lib --whole-archive -llime --no-whole-archive -lvorbisfile -lvorbis -logg -lz -lSceSystemService -lSceSysmodule -lSceGnmDriver -lSceVideoOut -lSceAudioOut $PWD/diag.o"
           bash build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/out"
-          # shaders: OpenFL's and Flixel's, taken from the generated C++
+
           python3 compat/extract-shaders.py out glsl
           python3 compat/make-shaders.py libs/work/ps4gl shaders glsl/* $(find compat/gl-shaders -name '*.vert' -o -name '*.frag' 2>/dev/null)
+
           ADD=""
           for f in shaders/*.sb; do ADD="$ADD --add $f=assets/$f"; done
-          # package with PS4GL_GNM's packer: it handles several asset folders
+
+          for f in \
+            assets/songs/Irida/song/Inst.ogg \
+            assets/songs/Irida/charts/Hard.json \
+            assets/images/game/notes/default.png \
+            assets/images/game/notes/default.xml
+          do
+            ADD="$ADD --add $f=$f"
+          done
+
           python3 libs/work/ps4gl/tools/mkpkg.py out/app.elf --title "Codename PS4" --title-id BREW00090 --icon branding/icon0.png -o pkgout $ADD
           cp pkgout/*.pkg codename-ps4.pkg
 
@@ -81,7 +97,6 @@ jobs:
           name: pkg
           path: codename-ps4.pkg
 
-  # the job with write access runs no third-party code
   publish:
     needs: build
     runs-on: ubuntu-24.04
