@@ -1,4 +1,3 @@
-
 import flixel.FlxG;
 import flixel.FlxGame;
 import flixel.FlxSprite;
@@ -11,7 +10,7 @@ import lime.ui.Joystick;
 
 typedef TestNote = {
     var sprite:FlxSprite;
-    var hold:FlxSprite; // null for a short note
+    var hold:FlxSprite;
     var tail:FlxSprite;
     var length:Float;
     var time:Float;
@@ -40,7 +39,6 @@ class PlayState extends FlxState {
     var counter:FlxSprite;
     var shown:String = "";
 
-    // 3x5 pixel letters: one number per row, so no font engine is needed
     static var GLYPHS:Map<String, Array<Int>> = [
         "0" => [7,5,5,5,7], "1" => [2,6,2,2,7], "2" => [7,1,7,4,7], "3" => [7,1,7,1,7], "4" => [5,5,7,1,1],
         "5" => [7,4,7,1,7], "6" => [7,4,7,5,7], "7" => [7,1,1,1,1], "8" => [7,5,7,5,7], "9" => [7,5,7,1,7],
@@ -48,8 +46,7 @@ class PlayState extends FlxState {
         "I" => [7,2,2,2,7], "T" => [7,2,2,2,2], "M" => [5,7,7,5,5]
     ];
 
-    var laneX:Array<Float> = [422, 542, 662, 782]; // lane centres
-    // Funkin lane order: left, down, up, right
+    var laneX:Array<Float> = [422, 542, 662, 782];
     var dirs = ["LEFT", "DOWN", "UP", "RIGHT"];
     var colors = ["purple", "blue", "green", "red"];
     var atlas:FlxAtlasFrames;
@@ -62,10 +59,17 @@ class PlayState extends FlxState {
 
         FlxG.cameras.bgColor = 0xFF101820;
 
-        // colour test: red green blue white / yellow cyan magenta grey
-        var test = [0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF, 0xFFFFFF00, 0xFF00FFFF, 0xFFFF00FF, 0xFF808080];
+        // Colour test squares
+        var test = [
+            0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF,
+            0xFFFFFF00, 0xFF00FFFF, 0xFFFF00FF, 0xFF808080
+        ];
+
         for (i in 0...test.length) {
-            var square = new FlxSprite(900 + (i % 4) * 90, 40 + Std.int(i / 4) * 90);
+            var square = new FlxSprite(
+                900 + (i % 4) * 90,
+                40 + Std.int(i / 4) * 90
+            );
             square.makeGraphic(80, 80, test[i]);
             add(square);
         }
@@ -76,30 +80,68 @@ class PlayState extends FlxState {
         showCounter();
 
         atlas = loadArrows();
+
+        // PS4 ATLAS DIAGNOSTIC:
+        // Top row: coloured note frames directly from the atlas.
+        // Bottom row: original arrow frames directly from the atlas.
+        for (i in 0...4) {
+            var notePreview = piece(colors[i] + "0");
+            notePreview.visible = true;
+            notePreview.scale.set(0.42, 0.42);
+            place(notePreview, 100 + i * 145, 145);
+            add(notePreview);
+
+            var arrowPreview = arrow();
+            arrowPreview.animation.addByPrefix(
+                "static",
+                "arrow" + dirs[i],
+                24,
+                false
+            );
+            arrowPreview.animation.play("static");
+            arrowPreview.scale.set(0.42, 0.42);
+            place(arrowPreview, 100 + i * 145, 325);
+            add(arrowPreview);
+        }
+
+        Boot.step("PS4 T0: atlas previews added");
+
         holdLayer = new FlxGroup();
         add(holdLayer);
+
         for (i in 0...4) {
             var receptor = arrow();
             var dir = dirs[i].toLowerCase();
-            receptor.animation.addByPrefix("static", "arrow" + dirs[i], 24, false);
-            receptor.animation.addByPrefix("press", dir + " press", 24, false);
-            receptor.animation.addByPrefix("confirm", dir + " confirm", 24, false);
+
+            receptor.animation.addByPrefix(
+                "static", "arrow" + dirs[i], 24, false
+            );
+            receptor.animation.addByPrefix(
+                "press", dir + " press", 24, false
+            );
+            receptor.animation.addByPrefix(
+                "confirm", dir + " confirm", 24, false
+            );
+
             receptor.animation.play("static");
             receptors.push(receptor);
             add(receptor);
         }
+
         noteLayer = new FlxGroup();
         add(noteLayer);
 
-        // no FlxText: the package has no font for it. Messages go to the log instead.
         Boot.step("PS4 T1: lanes ready");
+
         loadChart();
         Boot.step("PS4 T2: notes " + notes.length);
+
         lime.media.AudioManager.init();
         loadMusic();
         Boot.step("PS4 T3: music started");
 
         Joystick.onConnect.add(connectController);
+
         for (joystick in Joystick.devices) {
             connectController(joystick);
         }
@@ -108,9 +150,16 @@ class PlayState extends FlxState {
     function loadArrows():FlxAtlasFrames {
         var base = "/app0/assets/images/game/notes/default";
         var image = openfl.display.BitmapData.fromFile(base + ".png");
-        if (image == null) Boot.step("MISSING " + base + ".png");
+
+        if (image == null)
+            Boot.step("MISSING " + base + ".png");
+
         var graphic = FlxG.bitmap.add(image, false, "arrows");
-        return FlxAtlasFrames.fromSparrow(graphic, Xml.parse(sys.io.File.getContent(base + ".xml")));
+
+        return FlxAtlasFrames.fromSparrow(
+            graphic,
+            Xml.parse(sys.io.File.getContent(base + ".xml"))
+        );
     }
 
     function arrow():FlxSprite {
@@ -129,7 +178,6 @@ class PlayState extends FlxState {
         return sprite;
     }
 
-    // scaling happens around the middle of the frame, so this puts the picture's centre at (x, y)
     function place(sprite:FlxSprite, x:Float, y:Float):Void {
         sprite.x = x - sprite.frameWidth / 2;
         sprite.y = y - sprite.frameHeight / 2;
@@ -137,7 +185,9 @@ class PlayState extends FlxState {
 
     function hide(note:TestNote):Void {
         note.sprite.visible = false;
-        if (note.hold != null) note.hold.visible = note.tail.visible = false;
+
+        if (note.hold != null)
+            note.hold.visible = note.tail.visible = false;
     }
 
     function loadChart():Void {
@@ -153,18 +203,25 @@ class PlayState extends FlxState {
 
             for (raw in rawNotes) {
                 var lane:Int = Std.int(raw.id);
-                if (lane < 0 || lane > 3) continue;
+
+                if (lane < 0 || lane > 3)
+                    continue;
 
                 var length:Float = raw.sLen * SCROLL_SPEED;
                 var hold:FlxSprite = null;
                 var tail:FlxSprite = null;
+
                 if (length > 0) {
-                    // "pruple end hold" is how the atlas really spells it
-                    var end = lane == 0 ? "pruple end hold" : colors[lane] + " hold end";
+                    var end = lane == 0
+                        ? "pruple end hold"
+                        : colors[lane] + " hold end";
+
                     hold = piece(colors[lane] + " hold piece");
                     hold.scale.y = length / hold.frameHeight;
+
                     tail = piece(end);
-                    tail.flipY = true; // the notes fall, so the end points up
+                    tail.flipY = true;
+
                     holdLayer.add(hold);
                     holdLayer.add(tail);
                 }
@@ -210,34 +267,41 @@ class PlayState extends FlxState {
     function connectController(joystick:Joystick):Void {
         joystick.onButtonDown.add(function(button:Int) {
             var lane = laneOf(button);
-            if (lane >= 0) pressLane(lane);
+
+            if (lane >= 0)
+                pressLane(lane);
         });
+
         joystick.onButtonUp.add(function(button:Int) {
             var lane = laneOf(button);
-            if (lane >= 0) receptors[lane].animation.play("static");
+
+            if (lane >= 0)
+                receptors[lane].animation.play("static");
         });
     }
 
-    // button numbers of SDL on PS4; lanes are left, down, up, right
     function laneOf(button:Int):Int {
         return switch (button) {
-            case 2, 15: 0; // square, D-pad left
-            case 0, 14: 1; // cross, D-pad down
-            case 3, 13: 2; // triangle, D-pad up
-            case 1, 16: 3; // circle, D-pad right
+            case 2, 15: 0;
+            case 0, 14: 1;
+            case 3, 13: 2;
+            case 1, 16: 3;
             default: -1;
-        }
+        };
     }
 
     function pressLane(lane:Int):Void {
         presses++;
+
         var best:TestNote = null;
         var bestDistance:Float = 161;
 
         for (note in notes) {
-            if (note.judged || note.lane != lane) continue;
+            if (note.judged || note.lane != lane)
+                continue;
 
             var distance = Math.abs(note.time - songTime);
+
             if (distance < bestDistance) {
                 bestDistance = distance;
                 best = note;
@@ -257,25 +321,34 @@ class PlayState extends FlxState {
     override public function update(elapsed:Float):Void {
         super.update(elapsed);
 
-        if (music != null) {
+        if (music != null)
             songTime = music.currentTime;
-        }
 
-        for (i in 0...4) place(receptors[i], laneX[i], RECEPTOR_Y);
+        for (i in 0...4)
+            place(receptors[i], laneX[i], RECEPTOR_Y);
 
         for (note in notes) {
-            if (note.judged) continue;
+            if (note.judged)
+                continue;
 
             var distance = note.time - songTime;
             var x = laneX[note.lane];
             var y = RECEPTOR_Y - distance * SCROLL_SPEED;
             var onScreen = y > -100 && y - note.length < 820;
+
             note.sprite.visible = onScreen;
             place(note.sprite, x, y);
+
             if (note.hold != null) {
                 note.hold.visible = note.tail.visible = onScreen;
+
                 place(note.hold, x, y - note.length / 2);
-                place(note.tail, x, y - note.length - note.tail.frameHeight * SIZE / 2);
+
+                place(
+                    note.tail,
+                    x,
+                    y - note.length - note.tail.frameHeight * SIZE / 2
+                );
             }
 
             if (distance < -160) {
@@ -288,25 +361,48 @@ class PlayState extends FlxState {
         showCounter();
     }
 
-    // redraws only when a number has changed
     function showCounter():Void {
-        var text = "PRESS " + presses + "\nHIT " + hits + "\nMISS " + misses;
-        if (text == shown) return;
+        var text = "PRESS " + presses
+            + "\nHIT " + hits
+            + "\nMISS " + misses;
+
+        if (text == shown)
+            return;
+
         shown = text;
+
         var cell = 8;
         var pixels = counter.pixels;
+
         pixels.fillRect(pixels.rect, 0x00000000);
+
         var rows = text.split("\n");
+
         for (line in 0...rows.length) {
             for (i in 0...rows[line].length) {
                 var glyph = GLYPHS.get(rows[line].charAt(i));
-                if (glyph == null) continue; // space
-                for (y in 0...5) for (x in 0...3) {
-                    if ((glyph[y] & (4 >> x)) != 0)
-                        pixels.fillRect(new openfl.geom.Rectangle(i * 4 * cell + x * cell, line * 6 * cell + y * cell, cell, cell), 0xFFFFFFFF);
+
+                if (glyph == null)
+                    continue;
+
+                for (y in 0...5) {
+                    for (x in 0...3) {
+                        if ((glyph[y] & (4 >> x)) != 0) {
+                            pixels.fillRect(
+                                new openfl.geom.Rectangle(
+                                    i * 4 * cell + x * cell,
+                                    line * 6 * cell + y * cell,
+                                    cell,
+                                    cell
+                                ),
+                                0xFFFFFFFF
+                            );
+                        }
+                    }
                 }
             }
         }
+
         counter.dirty = true;
     }
 
@@ -315,6 +411,7 @@ class PlayState extends FlxState {
             music.stop();
             music.dispose();
         }
+
         super.destroy();
     }
 }
