@@ -1,4 +1,3 @@
-
 import flixel.FlxG;
 import flixel.FlxGame;
 import flixel.FlxSprite;
@@ -110,10 +109,7 @@ class PlayState extends FlxState {
             add(arrowPreview);
         }
 
-        // SHADER A/B COMPARISON
-        // LEFT = standard Flixel shader
-        // RIGHT = raw texture shader
-
+        // Standard Flixel texture test
         var normalCompare = arrow();
         normalCompare.animation.addByPrefix(
             "static",
@@ -123,23 +119,10 @@ class PlayState extends FlxState {
         );
         normalCompare.animation.play("static");
         normalCompare.scale.set(0.55, 0.55);
-        place(normalCompare, 285, 485);
+        place(normalCompare, 425, 485);
         add(normalCompare);
 
-        var rawCompare = arrow();
-        rawCompare.animation.addByPrefix(
-            "static",
-            "arrowLEFT",
-            24,
-            false
-        );
-        rawCompare.animation.play("static");
-        rawCompare.scale.set(0.55, 0.55);
-        rawCompare.shader = new RawTextureShader();
-        place(rawCompare, 565, 485);
-        add(rawCompare);
-
-        Boot.step("PS4 T0: LEFT=FLIXEL RIGHT=RAW");
+        Boot.step("PS4 T0: STANDARD TEXTURE OK");
 
         holdLayer = new FlxGroup();
         add(holdLayer);
@@ -482,24 +465,5 @@ class PlayState extends FlxState {
         }
 
         super.destroy();
-    }
-}
-
-// RAW TEXTURE SHADER
-// Samples the texture without Flixel color effects
-
-class RawTextureShader extends flixel.graphics.tile.FlxGraphicsShader {
-    @:glFragmentSource("
-#pragma header
-
-void main(void)
-{
-    gl_FragColor = texture2D(
-        bitmap,
-        openfl_TextureCoordv
-    );
-}")
-    public function new() {
-        super();
     }
 }
