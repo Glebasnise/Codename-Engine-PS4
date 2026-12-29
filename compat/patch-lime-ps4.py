@@ -1,3 +1,4 @@
+
 """
 Turns Lime's SDL window into a PS4 one and forwards PS4 joystick input
 to Lime's Gamepad API.
@@ -101,9 +102,12 @@ s = s.replace(
     1
 )
 
+# Declare PS4 helper functions before Lime's OpenGL bindings.
 s = s.replace(
     'namespace lime {',
-    'extern "C" void diagStep(const char*);\n\nnamespace lime {',
+    'extern "C" void diagStep(const char*);\n'
+    'extern "C" void ps4ShaderSource(unsigned int, const char*);\n\n'
+    'namespace lime {',
     1
 )
 
