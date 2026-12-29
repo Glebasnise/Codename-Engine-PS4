@@ -3,7 +3,6 @@ import flixel.FlxG;
 import flixel.FlxGame;
 import flixel.FlxSprite;
 import flixel.FlxState;
-import flixel.text.FlxText;
 import lime.media.AudioBuffer;
 import lime.media.AudioSource;
 import lime.ui.Joystick;
@@ -28,10 +27,10 @@ class PlayState extends FlxState {
 
     var notes:Array<TestNote> = [];
     var music:AudioSource;
-    var info:FlxText;
     var hits:Int = 0;
     var misses:Int = 0;
     var songTime:Float = 0;
+    var logTimer:Float = 0;
 
     var laneX:Array<Float> = [390, 510, 630, 750];
     var laneColors:Array<Int> = [
@@ -53,11 +52,13 @@ class PlayState extends FlxState {
             add(receptor);
         }
 
-        info = new FlxText(24, 20, 1200, "Loading chart...", 24);
-        add(info);
-
+        // no FlxText: the package has no font for it. Messages go to the log instead.
+        Boot.step("PS4 T1: lanes ready");
         loadChart();
+        Boot.step("PS4 T2: notes " + notes.length);
+        lime.media.AudioManager.init();
         loadMusic();
+        Boot.step("PS4 T3: music started");
 
         Joystick.onConnect.add(connectController);
         for (joystick in Joystick.devices) {
@@ -68,7 +69,7 @@ class PlayState extends FlxState {
     function loadChart():Void {
         try {
             var json = sys.io.File.getContent(
-                "assets/songs/Irida/charts/Hard.json"
+                "/app0/assets/songs/Irida/charts/Hard.json"
             );
 
             var data:Dynamic = haxe.Json.parse(json);
@@ -100,25 +101,25 @@ class PlayState extends FlxState {
 
             trace("Chart loaded: " + notes.length + " notes");
         } catch (e:Dynamic) {
-            info.text = "CHART ERROR: " + Std.string(e);
+            Boot.step("CHART ERROR: " + Std.string(e));
         }
     }
 
     function loadMusic():Void {
         try {
             var buffer = AudioBuffer.fromFile(
-                "assets/songs/Irida/song/Inst.ogg"
+                "/app0/assets/songs/Irida/song/Inst.ogg"
             );
 
             if (buffer == null) {
-                info.text = "AUDIO ERROR: buffer is null";
+                Boot.step("AUDIO ERROR: buffer is null");
                 return;
             }
 
             music = new AudioSource(buffer);
             music.play();
         } catch (e:Dynamic) {
-            info.text = "AUDIO ERROR: " + Std.string(e);
+            Boot.step("AUDIO ERROR: " + Std.string(e));
         }
     }
 
@@ -173,11 +174,12 @@ class PlayState extends FlxState {
             }
         }
 
-        info.text =
-            "PS4 CHART TEST | TIME: " + Std.int(songTime / 1000)
-            + "s | NOTES: " + notes.length
-            + " | HITS: " + hits
-            + " | MISSES: " + misses;
+        // score in the log every 5 seconds
+        logTimer += elapsed;
+        if (logTimer >= 5) {
+            logTimer = 0;
+            Boot.step("TIME " + Std.int(songTime / 1000) + "s HITS " + hits + " MISSES " + misses);
+        }
     }
 
     override public function destroy():Void {
