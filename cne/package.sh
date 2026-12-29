@@ -16,7 +16,7 @@ python3 cne/shaders.py "$L/work/ps4gl" shaders "${SHADER_SOURCES[@]}"
 mapfile -t SHADER_BINARIES < <(find shaders -maxdepth 1 -type f -name '*.sb' | sort)
 [ "${#SHADER_BINARIES[@]}" -gt 0 ] || { echo "No PS4 shader binaries were generated"; exit 1; }
 
-ADD=(--add "cne/intro.mpg=assets/intro.mpg")
+ADD=()
 for f in "${SHADER_BINARIES[@]}"; do ADD+=(--add "$f=assets/$f"); done
 while IFS= read -r -d '' f; do
   case $f in *[\&\<\>\"=]*) echo "SKIPPED (bad file name): $f"; continue;; esac
