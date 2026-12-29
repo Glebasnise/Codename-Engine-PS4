@@ -36,7 +36,17 @@ class PlayState extends FlxState {
     var hits:Int = 0;
     var misses:Int = 0;
     var songTime:Float = 0;
-    var logTimer:Float = 0;
+    var presses:Int = 0;
+    var counter:FlxSprite;
+    var shown:String = "";
+
+    // 3x5 pixel letters: one number per row, so no font engine is needed
+    static var GLYPHS:Map<String, Array<Int>> = [
+        "0" => [7,5,5,5,7], "1" => [2,6,2,2,7], "2" => [7,1,7,4,7], "3" => [7,1,7,1,7], "4" => [5,5,7,1,1],
+        "5" => [7,4,7,1,7], "6" => [7,4,7,5,7], "7" => [7,1,1,1,1], "8" => [7,5,7,5,7], "9" => [7,5,7,1,7],
+        "P" => [7,5,7,4,4], "R" => [6,5,6,5,5], "E" => [7,4,7,4,7], "S" => [7,4,7,1,7], "H" => [5,5,7,5,5],
+        "I" => [7,2,2,2,7], "T" => [7,2,2,2,2], "M" => [5,7,7,5,5]
+    ];
 
     var laneX:Array<Float> = [422, 542, 662, 782]; // lane centres
     // Funkin lane order: left, down, up, right
@@ -51,6 +61,11 @@ class PlayState extends FlxState {
         super.create();
 
         FlxG.cameras.bgColor = 0xFF101820;
+
+        counter = new FlxSprite(24, 24);
+        counter.makeGraphic(320, 140, 0x00000000, true);
+        add(counter);
+        showCounter();
 
         atlas = loadArrows();
         holdLayer = new FlxGroup();
@@ -186,18 +201,28 @@ class PlayState extends FlxState {
 
     function connectController(joystick:Joystick):Void {
         joystick.onButtonDown.add(function(button:Int) {
-            if (button >= 0 && button < 4) {
-                pressLane(button);
-            }
+            var lane = laneOf(button);
+            if (lane >= 0) pressLane(lane);
         });
         joystick.onButtonUp.add(function(button:Int) {
-            if (button >= 0 && button < 4) {
-                receptors[button].animation.play("static");
-            }
+            var lane = laneOf(button);
+            if (lane >= 0) receptors[lane].animation.play("static");
         });
     }
 
+    // button numbers of SDL on PS4; lanes are left, down, up, right
+    function laneOf(button:Int):Int {
+        return switch (button) {
+            case 2, 15: 0; // square, D-pad left
+            case 0, 14: 1; // cross, D-pad down
+            case 3, 13: 2; // triangle, D-pad up
+            case 1, 16: 3; // circle, D-pad right
+            default: -1;
+        }
+    }
+
     function pressLane(lane:Int):Void {
+        presses++;
         var best:TestNote = null;
         var bestDistance:Float = 161;
 
@@ -252,12 +277,29 @@ class PlayState extends FlxState {
             }
         }
 
-        // score in the log every 5 seconds
-        logTimer += elapsed;
-        if (logTimer >= 5) {
-            logTimer = 0;
-            Boot.step("TIME " + Std.int(songTime / 1000) + "s HITS " + hits + " MISSES " + misses);
+        showCounter();
+    }
+
+    // redraws only when a number has changed
+    function showCounter():Void {
+        var text = "PRESS " + presses + "\nHIT " + hits + "\nMISS " + misses;
+        if (text == shown) return;
+        shown = text;
+        var cell = 8;
+        var pixels = counter.pixels;
+        pixels.fillRect(pixels.rect, 0x00000000);
+        var rows = text.split("\n");
+        for (line in 0...rows.length) {
+            for (i in 0...rows[line].length) {
+                var glyph = GLYPHS.get(rows[line].charAt(i));
+                if (glyph == null) continue; // space
+                for (y in 0...5) for (x in 0...3) {
+                    if ((glyph[y] & (4 >> x)) != 0)
+                        pixels.fillRect(new openfl.geom.Rectangle(i * 4 * cell + x * cell, line * 6 * cell + y * cell, cell, cell), 0xFFFFFFFF);
+                }
+            }
         }
+        counter.dirty = true;
     }
 
     override public function destroy():Void {
