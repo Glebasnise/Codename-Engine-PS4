@@ -1,11 +1,8 @@
 
-name: Codename Engine
+name: Codename Engine PS4
 
 on:
   push:
-    paths:
-      - 'cne/**'
-      - '.github/workflows/codename.yml'
   workflow_dispatch:
 
 permissions:
@@ -13,24 +10,28 @@ permissions:
 
 jobs:
   engine:
+    name: Build full PS4 package
     runs-on: ubuntu-24.04
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Apply patches
         run: |
           for p in ps4-shaders.patch ps4-flixel.patch; do
-            git apply --exclude=.github/workflows/build.yml --exclude=compat/patch-lime-ps4.py "$p"
+            if [ -f "$p" ]; then
+              git apply --exclude=.github/workflows/build.yml --exclude=compat/patch-lime-ps4.py "$p"
+            fi
           done
 
-      - name: Unpack update
+      - name: Unpack engine update
         run: |
           if [ -f cne/update.zip ]; then
             unzip -o cne/update.zip
           fi
 
-      - name: Install compiler and libssl 1.1
+      - name: Install compiler and dependencies
         run: |
           echo "deb http://security.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal.list
           sudo apt-get update
@@ -40,61 +41,99 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir sdk
-          gh release download v0.5.4 -R OpenOrbis/OpenOrbis-PS4-Toolchain -p 'toolchain-llvm-18.tar.gz' -D dl
+          mkdir -p sdk dl
+          gh release download v0.5.4 \
+            -R OpenOrbis/OpenOrbis-PS4-Toolchain \
+            -p 'toolchain-llvm-18.tar.gz' \
+            -D dl
+
           for f in dl/*.tar.gz; do
             tar -xzf "$f" -C sdk
           done
+
           ROOT=$(dirname "$(find "$PWD/sdk" -name link.x | head -n1)")
+          test -n "$ROOT"
           echo "OO_PS4_TOOLCHAIN=$ROOT" >> "$GITHUB_ENV"
 
       - name: Get Haxe and hxcpp
         run: |
-          mkdir haxe
-          curl -sSL https://github.com/HaxeFoundation/haxe/releases/download/4.3.6/haxe-4.3.6-linux64.tar.gz | tar -xz -C haxe --strip-components=1
+          mkdir -p haxe
+
+          curl -sSL https://github.com/HaxeFoundation/haxe/releases/download/4.3.6/haxe-4.3.6-linux64.tar.gz \
+            | tar -xz -C haxe --strip-components=1
+
           git init -q hxcpp
-          git -C hxcpp fetch -q --depth 1 https://github.com/HaxeFoundation/hxcpp 02f2de68ad5746a88bd51f1aea122bf6f278b866
+          git -C hxcpp fetch -q --depth 1 \
+            https://github.com/HaxeFoundation/hxcpp \
+            02f2de68ad5746a88bd51f1aea122bf6f278b866
+
           git -C hxcpp checkout -q FETCH_HEAD
 
       - name: Build audio and Lime libraries
         run: |
           bash deps/build-audio.sh libs
+
           HXCPP="$PWD/hxcpp" bash deps/build-lime.sh libs
+
           git init -q lime
-          git -C lime fetch -q --depth 1 https://github.com/openfl/lime cad525da567814e31e06a87a2bfe9de4d6a826a3
+          git -C lime fetch -q --depth 1 \
+            https://github.com/openfl/lime \
+            cad525da567814e31e06a87a2bfe9de4d6a826a3
+
           git -C lime checkout -q FETCH_HEAD
+
           python3 compat/patch-lime-gl-ps4.py lime
 
-      - name: Haxe to C++
-        run: bash cne/generate.sh
+      - name: Generate C++ code
+        run: |
+          bash cne/generate.sh
 
-      - name: Compile and link for PS4
+      - name: Compile Codename Engine for PS4
         run: |
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
-          bash cne/build.sh "$OO_PS4_TOOLCHAIN" "$PWD/hxcpp" "$PWD/libs"
+          bash cne/build.sh \
+            "$OO_PS4_TOOLCHAIN" \
+            "$PWD/hxcpp" \
+            "$PWD/libs"
 
-      - name: Prepare complete runtime assets and Lime manifest
+      - name: Prepare runtime assets
         run: |
           mkdir -p engine/assets/flixel
-          cp -r flixel/assets/. engine/assets/flixel/
-          test -f engine/assets/flixel/images/logo/default.png
-          python3 cne/make-manifest.py engine/assets
-          test -s engine/assets/library.json
-          echo "asset files: $(find engine/assets -type f | wc -l)"
-          echo "manifest entries: $(python3 -c 'import json; print(len(json.load(open("engine/assets/library.json"))["assets"]))')"
 
-      - name: Build PKG
+          cp -r flixel/assets/. engine/assets/flixel/
+
+          test -f engine/assets/flixel/images/logo/default.png
+
+          python3 cne/make-manifest.py engine/assets
+
+          test -s engine/assets/library.json
+
+          echo "Runtime assets prepared."
+          echo "Files: $(find engine/assets -type f | wc -l)"
+
+      - name: Build PS4 PKG
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
-          bash cne/package.sh "$OO_PS4_TOOLCHAIN" "$PWD/libs"
+          bash cne/package.sh \
+            "$OO_PS4_TOOLCHAIN" \
+            "$PWD/libs"
+
           test -s codename-engine.pkg
 
-      - name: Publish PKG only
+          echo "PKG successfully created."
+          ls -lh codename-engine.pkg
+
+      - name: Publish full release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create engine-${{ github.run_number }} codename-engine.pkg \
+          TAG="engine-${GITHUB_RUN_NUMBER}"
+
+          gh release create "$TAG" \
+            codename-engine.pkg \
+            --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Codename Engine PS4, test ${{ github.run_number }}" \
-            --notes "PS4 test build."
+            --title "Codename Engine PS4 ${GITHUB_RUN_NUMBER}" \
+            --notes "Full Codename Engine PS4 build."
+
