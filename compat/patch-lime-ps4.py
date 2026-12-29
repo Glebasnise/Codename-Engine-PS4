@@ -268,9 +268,8 @@ call = 'if (SDL_Init (initFlags) != 0) {'
 if call not in s or 'SDL_INIT_VIDEO' not in s:
     sys.exit('SDL_Init not found')
 
-# NOTE: Do NOT disable SDL_INIT_VIDEO. SDLWindow already takes the PS4
-# branch and returns before SDL_CreateWindow; video subsystem is still
-# needed for SDL_PumpEvents / keyboard / mouse events on some ports.
+# SDL must not open the screen: PS4GL does, and a second sceVideoOutOpen fails (0x80290009).
+s = s.replace(call, '#ifdef LIME_PS4\n\t\tinitFlags &= ~SDL_INIT_VIDEO;\n\t\t#endif\n\t\t' + call, 1)
 
 # Make sure SDL joystick and controller events are enabled.
 anchor = 'SDLJoystick::Init ();\n'
