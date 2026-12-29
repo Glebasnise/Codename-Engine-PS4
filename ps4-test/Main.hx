@@ -1,3 +1,4 @@
+
 import flixel.FlxG;
 import flixel.FlxGame;
 import flixel.FlxSprite;
@@ -65,7 +66,6 @@ class PlayState extends FlxState {
 
         FlxG.cameras.bgColor = 0xFF101820;
 
-        // Colour test squares
         var test = [
             0xFFFF0000, 0xFF00FF00,
             0xFF0000FF, 0xFFFFFFFF,
@@ -110,11 +110,9 @@ class PlayState extends FlxState {
             add(arrowPreview);
         }
 
-        // =====================================
         // SHADER A/B COMPARISON
-        // LEFT  = standard Flixel shader
+        // LEFT = standard Flixel shader
         // RIGHT = raw texture shader
-        // =====================================
 
         var normalCompare = arrow();
         normalCompare.animation.addByPrefix(
@@ -487,12 +485,10 @@ class PlayState extends FlxState {
     }
 }
 
-// =============================================
 // RAW TEXTURE SHADER
 // Samples the texture without Flixel color effects
-// =============================================
 
-class RawTextureShader extends openfl.display.GraphicsShader {
+class RawTextureShader extends flixel.graphics.tile.FlxGraphicsShader {
     @:glFragmentSource("
 #pragma header
 
