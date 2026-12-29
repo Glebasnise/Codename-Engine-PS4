@@ -1,5 +1,6 @@
 
-"""Turns Lime's SDL window into a PS4 one and forwards PS4 joystick input
+"""
+Turns Lime's SDL window into a PS4 one and forwards PS4 joystick input
 to Lime's Gamepad API.
 Usage: patch-lime-ps4.py LIME_DIR
 """
@@ -87,7 +88,7 @@ s = s.replace(
     '#if defined(HX_LINUX) && !defined(LIME_PS4)\n\n\t\t\tOpenGLBindings::handle'
 )
 
-call = 'value lime_gl_get_string (int pname) {\n'
+call = 'void lime_gl_get_string (int pname) {\n'
 if s.count(call) != 1:
     sys.exit('lime_gl_get_string not found')
 
@@ -104,6 +105,26 @@ s = s.replace(
 s = s.replace(
     'namespace lime {',
     'extern "C" void diagStep(const char*);\n\nnamespace lime {',
+    1
+)
+
+open(root + g, 'w').write(s)
+
+
+# Prebuilt PS4 shaders: replace Lime's GLSL source upload.
+call = 'void lime_gl_shader_source (int handle, HxString source) {\n'
+if s.count(call) != 1:
+    sys.exit('lime_gl_shader_source not found')
+
+s = s.replace(
+    call,
+    call + '''
+        #ifdef LIME_PS4
+        ps4ShaderSource ((unsigned int)handle, source.__s);
+        return;
+        #endif
+
+''',
     1
 )
 
@@ -152,20 +173,17 @@ patch(a, 'SDLJoystick::Init ();\n', '''
 
 
 # Forward raw SDL joystick events to Lime Gamepad API.
-# Codename Engine listens to Gamepad events, while the PS4 SDL
-# driver exposes the DualShock as a raw Joystick.
-
 p = root + a
 s = open(p).read()
 
-old = """\t\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
+old = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
 
 \t\t\t\t\t}
 \t\t\t\t\tbreak;
 
 \t\t\t\tcase SDL_JOYBUTTONUP:"""
 
-new = """\t\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
+new = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
 
 \t\t\t\t\t\tgamepadEvent.type = GAMEPAD_BUTTON_DOWN;
 \t\t\t\t\t\tgamepadEvent.button = event->jbutton.button;
@@ -183,14 +201,14 @@ if 'gamepadEvent.type = GAMEPAD_BUTTON_DOWN;' not in s:
     s = s.replace(old, new, 1)
 
 
-old = """\t\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
+old = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
 
 \t\t\t\t\t}
 \t\t\t\t\tbreak;
 
 \t\t\t\tcase SDL_JOYHATMOTION:"""
 
-new = """\t\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
+new = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
 
 \t\t\t\t\t\tgamepadEvent.type = GAMEPAD_BUTTON_UP;
 \t\t\t\t\t\tgamepadEvent.button = event->jbutton.button;
@@ -208,14 +226,14 @@ if 'gamepadEvent.type = GAMEPAD_BUTTON_UP;' not in s:
     s = s.replace(old, new, 1)
 
 
-old = """\t\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
+old = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
 
 \t\t\t\t\t}
 \t\t\t\t\tbreak;
 
 \t\t\t\tcase SDL_JOYDEVICEREMOVED:"""
 
-new = """\t\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
+new = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
 
 \t\t\t\t\t\tgamepadEvent.type = GAMEPAD_CONNECT;
 \t\t\t\t\t\tgamepadEvent.id = joystickEvent.id;
@@ -232,10 +250,10 @@ if 'gamepadEvent.type = GAMEPAD_CONNECT;' not in s:
     s = s.replace(old, new, 1)
 
 
-old = """\t\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
-\t\t\t\t\t\tSDLJoystick::Disconnect (event->jdevice.which);"""
+old = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
+\t\t\t\t\tSDLJoystick::Disconnect (event->jdevice.which);"""
 
-new = """\t\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
+new = """\t\t\t\t\tJoystickEvent::Dispatch (&joystickEvent);
 
 \t\t\t\t\t\tgamepadEvent.type = GAMEPAD_DISCONNECT;
 \t\t\t\t\t\tgamepadEvent.id = event->jdevice.which;
