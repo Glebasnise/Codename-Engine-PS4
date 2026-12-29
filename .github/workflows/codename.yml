@@ -87,4 +87,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create engine-${{ github.run_number }} codename-engine.pkg --target "$GITHUB_SHA" --title "Codename Engine PS4, test ${{ github.run_number }}" --notes "Debug build of Codename Engine 1.0.1 for PS4. Runtime asset registration and packaging updated; hardware testing still required."
+          gh release create engine-${{ github.run_number }} codename-engine.pkg codename-assets.zip codename-assets-songs.zip --target "$GITHUB_SHA" --title "Codename Engine PS4, test ${{ github.run_number }}" --notes "Debug build of Codename Engine 1.0.1 for PS4. Runtime asset registration and packaging updated; hardware testing still required."
