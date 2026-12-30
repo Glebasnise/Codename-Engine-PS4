@@ -1,4 +1,3 @@
-
 name: Codename Engine PS4
 
 on:
@@ -31,6 +30,189 @@ jobs:
             unzip -o cne/update.zip
           fi
 
+      - name: Prepare DualShock 4 input patch
+        run: |
+          set -e
+
+          # Lime expects the context type in lowercase.
+          sed -i 's/return "OpenGL";/return "opengl";/' compat/patch-lime-ps4.py
+
+          # Create the controller-to-keyboard patch.
+          cat > compat/patch-lime-controller-keys.py <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          root = pathlib.Path(sys.argv[1])
+          source = root / "project/src/backend/sdl/SDLApplication.cpp"
+
+          if not source.exists():
+              raise SystemExit("SDLApplication.cpp not found: " + str(source))
+
+          code = r'''
+          #ifdef LIME_PS4
+              // PS4 DualShock 4 -> Lime keyboard input bridge.
+              static bool ps4BridgeLogged = false;
+
+              if (!ps4BridgeLogged) {
+                  diagStep("PS4: Controller-to-keyboard bridge active");
+                  ps4BridgeLogged = true;
+              }
+
+              auto ps4SendKey = [this](SDL_Keycode code, Uint32 type) {
+                  if (code == SDLK_UNKNOWN) return;
+
+                  SDL_Event key;
+                  SDL_zero(key);
+                  key.type = type;
+                  key.key.type = type;
+                  key.key.keysym.sym = code;
+                  key.key.keysym.mod = KMOD_NONE;
+
+                  ProcessKeyEvent(&key);
+              };
+
+              auto ps4ButtonKey = [](Uint8 button) -> SDL_Keycode {
+                  switch (button) {
+                      case SDL_CONTROLLER_BUTTON_A: return SDLK_RETURN;
+                      case SDL_CONTROLLER_BUTTON_B: return SDLK_ESCAPE;
+                      case SDL_CONTROLLER_BUTTON_X: return SDLK_TAB;
+                      case SDL_CONTROLLER_BUTTON_Y: return SDLK_7;
+                      case SDL_CONTROLLER_BUTTON_BACK: return SDLK_F1;
+                      case SDL_CONTROLLER_BUTTON_START: return SDLK_ESCAPE;
+                      case SDL_CONTROLLER_BUTTON_LEFTSTICK: return SDLK_F2;
+                      case SDL_CONTROLLER_BUTTON_RIGHTSTICK: return SDLK_F3;
+                      case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return SDLK_PAGEUP;
+                      case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return SDLK_PAGEDOWN;
+                      case SDL_CONTROLLER_BUTTON_DPAD_UP: return SDLK_UP;
+                      case SDL_CONTROLLER_BUTTON_DPAD_DOWN: return SDLK_DOWN;
+                      case SDL_CONTROLLER_BUTTON_DPAD_LEFT: return SDLK_LEFT;
+                      case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return SDLK_RIGHT;
+                      default: return SDLK_UNKNOWN;
+                  }
+              };
+
+              static bool ps4Left = false;
+              static bool ps4Right = false;
+              static bool ps4Up = false;
+              static bool ps4Down = false;
+              static bool ps4L2 = false;
+              static bool ps4R2 = false;
+
+              auto ps4SetAxisKey = [&ps4SendKey](
+                  bool& state,
+                  bool pressed,
+                  SDL_Keycode key
+              ) {
+                  if (state == pressed) return;
+
+                  state = pressed;
+                  ps4SendKey(
+                      key,
+                      pressed ? SDL_KEYDOWN : SDL_KEYUP
+                  );
+              };
+
+              if (
+                  event->type == SDL_CONTROLLERBUTTONDOWN ||
+                  event->type == SDL_CONTROLLERBUTTONUP
+              ) {
+                  SDL_Keycode key = ps4ButtonKey(event->cbutton.button);
+
+                  ps4SendKey(
+                      key,
+                      event->type == SDL_CONTROLLERBUTTONDOWN
+                          ? SDL_KEYDOWN
+                          : SDL_KEYUP
+                  );
+              }
+
+              if (event->type == SDL_CONTROLLERAXISMOTION) {
+                  const Sint16 value = event->caxis.value;
+
+                  switch (event->caxis.axis) {
+                      case SDL_CONTROLLER_AXIS_LEFTX:
+                          ps4SetAxisKey(ps4Left, value < -16000, SDLK_LEFT);
+                          ps4SetAxisKey(ps4Right, value > 16000, SDLK_RIGHT);
+                          break;
+
+                      case SDL_CONTROLLER_AXIS_LEFTY:
+                          ps4SetAxisKey(ps4Up, value < -16000, SDLK_UP);
+                          ps4SetAxisKey(ps4Down, value > 16000, SDLK_DOWN);
+                          break;
+
+                      case SDL_CONTROLLER_AXIS_TRIGGERLEFT:
+                          ps4SetAxisKey(ps4L2, value > 16000, SDLK_F5);
+                          break;
+
+                      case SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
+                          ps4SetAxisKey(ps4R2, value > 16000, SDLK_F6);
+                          break;
+
+                      default:
+                          break;
+                  }
+              }
+
+              if (event->type == SDL_CONTROLLERDEVICEREMOVED) {
+                  ps4SetAxisKey(ps4Left, false, SDLK_LEFT);
+                  ps4SetAxisKey(ps4Right, false, SDLK_RIGHT);
+                  ps4SetAxisKey(ps4Up, false, SDLK_UP);
+                  ps4SetAxisKey(ps4Down, false, SDLK_DOWN);
+                  ps4SetAxisKey(ps4L2, false, SDLK_F5);
+                  ps4SetAxisKey(ps4R2, false, SDLK_F6);
+              }
+          #endif
+          '''
+
+          text = source.read_text()
+
+          marker = "PS4: Controller-to-keyboard bridge active"
+
+          if marker in text:
+              print("Controller bridge already installed.")
+              raise SystemExit(0)
+
+          pattern = re.compile(
+              r'(void\s+SDLApplication::ProcessGamepadEvent\s*'
+              r'\(\s*SDL_Event\s*\*\s*event\s*\)\s*\{)'
+          )
+
+          match = pattern.search(text)
+
+          if not match:
+              raise SystemExit(
+                  "Could not find SDLApplication::ProcessGamepadEvent(SDL_Event* event)"
+              )
+
+          position = match.end()
+          text = text[:position] + "\n" + code + "\n" + text[position:]
+
+          source.write_text(text)
+
+          print("DualShock 4 keyboard bridge installed.")
+          PY
+
+          # Run the new patch immediately after the existing Lime PS4 patch.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("deps/build-lime.sh")
+          text = path.read_text()
+
+          original = 'python3 "$D/../compat/patch-lime-ps4.py" "$W/lime"'
+          addition = original + '\npython3 "$D/../compat/patch-lime-controller-keys.py" "$W/lime"'
+
+          if "patch-lime-controller-keys.py" not in text:
+              if original not in text:
+                  raise SystemExit("Could not find Lime PS4 patch call in deps/build-lime.sh")
+
+              text = text.replace(original, addition, 1)
+              path.write_text(text)
+
+          print("Lime build script updated.")
+          PY
+
       - name: Install compiler and dependencies
         run: |
           echo "deb http://security.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal.list
@@ -42,6 +224,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p sdk dl
+
           gh release download v0.5.4 \
             -R OpenOrbis/OpenOrbis-PS4-Toolchain \
             -p 'toolchain-llvm-18.tar.gz' \
@@ -84,6 +267,16 @@ jobs:
 
           python3 compat/patch-lime-gl-ps4.py lime
 
+          echo "Checking PS4 input patch..."
+
+          grep -q 'PS4: Controller-to-keyboard bridge active' \
+            libs/work/lime/project/src/backend/sdl/SDLApplication.cpp
+
+          grep -q 'return "opengl"' \
+            libs/work/lime/project/src/backend/sdl/SDLWindow.cpp
+
+          echo "PS4 input patch verified."
+
       - name: Generate C++ code
         run: |
           bash cne/generate.sh
@@ -91,6 +284,7 @@ jobs:
       - name: Compile Codename Engine for PS4
         run: |
           chmod +x "$OO_PS4_TOOLCHAIN"/bin/linux/*
+
           bash cne/build.sh \
             "$OO_PS4_TOOLCHAIN" \
             "$PWD/hxcpp" \
@@ -136,4 +330,3 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Codename Engine PS4 ${GITHUB_RUN_NUMBER}" \
             --notes "Full Codename Engine PS4 build."
-
