@@ -1,15 +1,14 @@
-name: Codename Engine PS4
+name: Codename Engine PS4 - FP32 Diagnostic
 
 on:
-  push:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   engine:
-    name: Build full PS4 package
+    name: Build FP32 diagnostic PKG
     runs-on: ubuntu-24.04
 
     steps:
@@ -20,7 +19,10 @@ jobs:
         run: |
           for p in ps4-shaders.patch ps4-flixel.patch; do
             if [ -f "$p" ]; then
-              git apply --exclude=.github/workflows/build.yml --exclude=compat/patch-lime-ps4.py "$p"
+              git apply \
+                --exclude=.github/workflows/build.yml \
+                --exclude=compat/patch-lime-ps4.py \
+                "$p"
             fi
           done
 
@@ -34,10 +36,8 @@ jobs:
         run: |
           set -e
 
-          # Lime expects the context type in lowercase.
           sed -i 's/return "OpenGL";/return "opengl";/' compat/patch-lime-ps4.py
 
-          # Create the controller-to-keyboard patch.
           cat > compat/patch-lime-controller-keys.py <<'PY'
           import pathlib
           import re
@@ -193,7 +193,6 @@ jobs:
           print("DualShock 4 keyboard bridge installed.")
           PY
 
-          # Run the new patch immediately after the existing Lime PS4 patch.
           python3 - <<'PY'
           from pathlib import Path
 
@@ -205,7 +204,7 @@ jobs:
 
           if "patch-lime-controller-keys.py" not in text:
               if original not in text:
-                  raise SystemExit("Could not find Lime PS4 patch call in deps/build-lime.sh")
+                  raise SystemExit("Could not find Lime PS4 patch call")
 
               text = text.replace(original, addition, 1)
               path.write_text(text)
@@ -215,9 +214,13 @@ jobs:
 
       - name: Install compiler and dependencies
         run: |
-          echo "deb http://security.ubuntu.com/ubuntu focal-security main" | sudo tee /etc/apt/sources.list.d/focal.list
+          echo "deb http://security.ubuntu.com/ubuntu focal-security main" \
+            | sudo tee /etc/apt/sources.list.d/focal.list
+
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm cmake libssl1.1
+
+          sudo apt-get install -y \
+            clang lld llvm cmake libssl1.1
 
       - name: Get OpenOrbis toolchain
         env:
@@ -235,17 +238,21 @@ jobs:
           done
 
           ROOT=$(dirname "$(find "$PWD/sdk" -name link.x | head -n1)")
+
           test -n "$ROOT"
+
           echo "OO_PS4_TOOLCHAIN=$ROOT" >> "$GITHUB_ENV"
 
       - name: Get Haxe and hxcpp
         run: |
           mkdir -p haxe
 
-          curl -sSL https://github.com/HaxeFoundation/haxe/releases/download/4.3.6/haxe-4.3.6-linux64.tar.gz \
+          curl -sSL \
+            https://github.com/HaxeFoundation/haxe/releases/download/4.3.6/haxe-4.3.6-linux64.tar.gz \
             | tar -xz -C haxe --strip-components=1
 
           git init -q hxcpp
+
           git -C hxcpp fetch -q --depth 1 \
             https://github.com/HaxeFoundation/hxcpp \
             02f2de68ad5746a88bd51f1aea122bf6f278b866
@@ -259,9 +266,10 @@ jobs:
           HXCPP="$PWD/hxcpp" bash deps/build-lime.sh libs
 
           git init -q lime
+
           git -C lime fetch -q --depth 1 \
             https://github.com/openfl/lime \
-            cad525da567814e31e06a87a2bfe9de4d6a826a3
+            cad525da567814e31e06e87a2bfe9de4d6a826a3
 
           git -C lime checkout -q FETCH_HEAD
 
@@ -305,7 +313,7 @@ jobs:
           echo "Runtime assets prepared."
           echo "Files: $(find engine/assets -type f | wc -l)"
 
-      - name: Build PS4 PKG
+      - name: Build FP32 diagnostic PKG
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
@@ -315,18 +323,13 @@ jobs:
 
           test -s codename-engine.pkg
 
-          echo "PKG successfully created."
+          echo "FP32 diagnostic PKG successfully created."
           ls -lh codename-engine.pkg
 
-      - name: Publish full release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="engine-${GITHUB_RUN_NUMBER}"
-
-          gh release create "$TAG" \
-            codename-engine.pkg \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "Codename Engine PS4 ${GITHUB_RUN_NUMBER}" \
-            --notes "Full Codename Engine PS4 build."
+      - name: Upload diagnostic PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: codename-engine-fp32-diagnostic
+          path: codename-engine.pkg
+          if-no-files-found: error
+          retention-days: 7
