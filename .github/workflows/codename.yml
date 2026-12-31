@@ -1,22 +1,25 @@
-name: Codename Engine PS4 - FP32 Diagnostic
+name: Codename Engine PS4
 
 on:
+  push:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   engine:
-    name: Build FP32 diagnostic PKG
+    name: Build full Codename Engine PS4
     runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Apply patches
+      - name: Apply engine patches
         run: |
+          set -e
+
           for p in ps4-shaders.patch ps4-flixel.patch; do
             if [ -f "$p" ]; then
               git apply \
@@ -36,7 +39,9 @@ jobs:
         run: |
           set -e
 
-          sed -i 's/return "OpenGL";/return "opengl";/' compat/patch-lime-ps4.py
+          sed -i \
+            's/return "OpenGL";/return "opengl";/' \
+            compat/patch-lime-ps4.py
 
           cat > compat/patch-lime-controller-keys.py <<'PY'
           import pathlib
@@ -47,10 +52,13 @@ jobs:
           source = root / "project/src/backend/sdl/SDLApplication.cpp"
 
           if not source.exists():
-              raise SystemExit("SDLApplication.cpp not found: " + str(source))
+              raise SystemExit(
+                  "SDLApplication.cpp not found: " + str(source)
+              )
 
           code = r'''
           #ifdef LIME_PS4
+
               // PS4 DualShock 4 -> Lime keyboard input bridge.
               static bool ps4BridgeLogged = false;
 
@@ -107,6 +115,7 @@ jobs:
                   if (state == pressed) return;
 
                   state = pressed;
+
                   ps4SendKey(
                       key,
                       pressed ? SDL_KEYDOWN : SDL_KEYUP
@@ -132,21 +141,47 @@ jobs:
 
                   switch (event->caxis.axis) {
                       case SDL_CONTROLLER_AXIS_LEFTX:
-                          ps4SetAxisKey(ps4Left, value < -16000, SDLK_LEFT);
-                          ps4SetAxisKey(ps4Right, value > 16000, SDLK_RIGHT);
+                          ps4SetAxisKey(
+                              ps4Left,
+                              value < -16000,
+                              SDLK_LEFT
+                          );
+
+                          ps4SetAxisKey(
+                              ps4Right,
+                              value > 16000,
+                              SDLK_RIGHT
+                          );
                           break;
 
                       case SDL_CONTROLLER_AXIS_LEFTY:
-                          ps4SetAxisKey(ps4Up, value < -16000, SDLK_UP);
-                          ps4SetAxisKey(ps4Down, value > 16000, SDLK_DOWN);
+                          ps4SetAxisKey(
+                              ps4Up,
+                              value < -16000,
+                              SDLK_UP
+                          );
+
+                          ps4SetAxisKey(
+                              ps4Down,
+                              value > 16000,
+                              SDLK_DOWN
+                          );
                           break;
 
                       case SDL_CONTROLLER_AXIS_TRIGGERLEFT:
-                          ps4SetAxisKey(ps4L2, value > 16000, SDLK_F5);
+                          ps4SetAxisKey(
+                              ps4L2,
+                              value > 16000,
+                              SDLK_F5
+                          );
                           break;
 
                       case SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
-                          ps4SetAxisKey(ps4R2, value > 16000, SDLK_F6);
+                          ps4SetAxisKey(
+                              ps4R2,
+                              value > 16000,
+                              SDLK_F6
+                          );
                           break;
 
                       default:
@@ -162,6 +197,7 @@ jobs:
                   ps4SetAxisKey(ps4L2, false, SDLK_F5);
                   ps4SetAxisKey(ps4R2, false, SDLK_F6);
               }
+
           #endif
           '''
 
@@ -182,11 +218,18 @@ jobs:
 
           if not match:
               raise SystemExit(
-                  "Could not find SDLApplication::ProcessGamepadEvent(SDL_Event* event)"
+                  "Could not find SDLApplication::ProcessGamepadEvent"
               )
 
           position = match.end()
-          text = text[:position] + "\n" + code + "\n" + text[position:]
+
+          text = (
+              text[:position]
+              + "\n"
+              + code
+              + "\n"
+              + text[position:]
+          )
 
           source.write_text(text)
 
@@ -199,12 +242,21 @@ jobs:
           path = Path("deps/build-lime.sh")
           text = path.read_text()
 
-          original = 'python3 "$D/../compat/patch-lime-ps4.py" "$W/lime"'
-          addition = original + '\npython3 "$D/../compat/patch-lime-controller-keys.py" "$W/lime"'
+          original = (
+              'python3 "$D/../compat/patch-lime-ps4.py" "$W/lime"'
+          )
+
+          addition = (
+              original
+              + '\n'
+              + 'python3 "$D/../compat/patch-lime-controller-keys.py" "$W/lime"'
+          )
 
           if "patch-lime-controller-keys.py" not in text:
               if original not in text:
-                  raise SystemExit("Could not find Lime PS4 patch call")
+                  raise SystemExit(
+                      "Could not find Lime PS4 patch call"
+                  )
 
               text = text.replace(original, addition, 1)
               path.write_text(text)
@@ -220,7 +272,11 @@ jobs:
           sudo apt-get update
 
           sudo apt-get install -y \
-            clang lld llvm cmake libssl1.1
+            clang \
+            lld \
+            llvm \
+            cmake \
+            libssl1.1
 
       - name: Get OpenOrbis toolchain
         env:
@@ -261,6 +317,8 @@ jobs:
 
       - name: Build audio and Lime libraries
         run: |
+          set -e
+
           bash deps/build-audio.sh libs
 
           HXCPP="$PWD/hxcpp" bash deps/build-lime.sh libs
@@ -275,17 +333,17 @@ jobs:
 
           python3 compat/patch-lime-gl-ps4.py lime
 
-          echo "Checking PS4 input patch..."
-
-          grep -q 'PS4: Controller-to-keyboard bridge active' \
+          grep -q \
+            'PS4: Controller-to-keyboard bridge active' \
             libs/work/lime/project/src/backend/sdl/SDLApplication.cpp
 
-          grep -q 'return "opengl"' \
+          grep -q \
+            'return "opengl"' \
             libs/work/lime/project/src/backend/sdl/SDLWindow.cpp
 
-          echo "PS4 input patch verified."
+          echo "PS4 input patches verified."
 
-      - name: Generate C++ code
+      - name: Generate Codename Engine C++ code
         run: |
           bash cne/generate.sh
 
@@ -298,7 +356,7 @@ jobs:
             "$PWD/hxcpp" \
             "$PWD/libs"
 
-      - name: Prepare runtime assets
+      - name: Prepare complete runtime assets
         run: |
           mkdir -p engine/assets/flixel
 
@@ -313,7 +371,7 @@ jobs:
           echo "Runtime assets prepared."
           echo "Files: $(find engine/assets -type f | wc -l)"
 
-      - name: Build FP32 diagnostic PKG
+      - name: Build full Codename Engine PKG
         env:
           DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
         run: |
@@ -323,13 +381,16 @@ jobs:
 
           test -s codename-engine.pkg
 
-          echo "FP32 diagnostic PKG successfully created."
+          echo "Full Codename Engine PKG created."
           ls -lh codename-engine.pkg
 
-      - name: Upload diagnostic PKG
-        uses: actions/upload-artifact@v4
-        with:
-          name: codename-engine-fp32-diagnostic
-          path: codename-engine.pkg
-          if-no-files-found: error
-          retention-days: 7
+      - name: Publish full Codename Engine release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create \
+            "engine-${GITHUB_RUN_NUMBER}" \
+            codename-engine.pkg \
+            --target "$GITHUB_SHA" \
+            --title "Codename Engine PS4 ${GITHUB_RUN_NUMBER}" \
+            --notes "Full Codename Engine PS4 build."
