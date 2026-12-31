@@ -1,3 +1,4 @@
+
 name: Codename Engine PS4
 
 on:
@@ -268,6 +269,46 @@ jobs:
               path.write_text(text)
 
           print("Lime build script updated.")
+          PY
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("deps/build-lime.sh")
+          text = path.read_text()
+
+          marker = "BLEND_CLAMP"
+
+          if marker in text:
+              print("BLEND_CLAMP patch already installed.")
+              raise SystemExit(0)
+
+          lines = text.splitlines()
+
+          matches = [
+              i for i, line in enumerate(lines)
+              if line.lstrip().startswith("get fn ")
+          ]
+
+          if len(matches) != 1:
+              raise SystemExit(
+                  "Expected exactly one line starting with 'get fn ', "
+                  f"found {len(matches)}"
+              )
+
+          patch = [
+              "",
+              "# BLEND_CLAMP: prevent color overflow during sprite blending",
+              r'''# BLEND_CLAMP''',
+              r'''sed -i 's/( t\.swap << 11 ) );/( t.swap << 11 ) | ( t.cbNumber == 0 || t.cbNumber == 6 ? 1u << 15 : 0u ) );/' "$W/ps4gl/src/ps4gl.cpp"''',
+              r'''grep -q '1u << 15 : 0u' "$W/ps4gl/src/ps4gl.cpp"''',
+          ]
+
+          lines[matches[0] + 1:matches[0] + 1] = patch
+
+          path.write_text("\n".join(lines) + "\n")
+
+          print("BLEND_CLAMP patch added after get fn.")
           PY
 
       - name: Install compiler and dependencies
