@@ -1,3 +1,4 @@
+
 name: Codename Engine PS4
 
 on:
@@ -325,9 +326,10 @@ jobs:
 
           git init -q lime
 
+          # Use the same official Lime release as deps/build-lime.sh.
           git -C lime fetch -q --depth 1 \
             https://github.com/openfl/lime \
-            cad525da567814e31e06e87a2bfe9de4d6a826a3
+            8.2.2
 
           git -C lime checkout -q FETCH_HEAD
 
