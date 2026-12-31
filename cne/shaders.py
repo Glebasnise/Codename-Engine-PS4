@@ -1,4 +1,3 @@
-
 """compat/make-shaders.py with the extra simplifications the engine's shaders need.
 usage: shaders.py PS4GL_DIR OUT_DIR SHADER..."""
 import importlib.util
