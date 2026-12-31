@@ -36,10 +36,9 @@ jobs:
             unzip -o cne/update.zip
           fi
 
-      - name: Enable compiler optimization
+      - name: Optimize the native libraries
         run: |
-          sed -i 's/--target=x86_64-pc-freebsd12-elf /--target=x86_64-pc-freebsd12-elf -O2 -fno-strict-aliasing /' build.sh deps/build-lime.sh
-          grep -q -- '-O2' build.sh
+          sed -i 's/--target=x86_64-pc-freebsd12-elf /--target=x86_64-pc-freebsd12-elf -O2 -fno-strict-aliasing /' deps/build-lime.sh
           grep -q -- '-O2' deps/build-lime.sh
 
       - name: Prepare DualShock 4 input patch
