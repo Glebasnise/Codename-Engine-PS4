@@ -20,6 +20,8 @@ def simplify(source):
         s = s.replace(m.group(0), ''.join('varying %s %s_%d;\n' % (kind, name, i) for i in range(count)))
         s = re.sub(r'\b%s\s*\[\s*(\d+)\s*\]' % name, lambda n: '%s_%s' % (name, n.group(1)), s)
     # the converter's entry point already has a parameter called r
+    # alpha arrives far above 1 on PS4 and multiplies every colour to white: keep it in range
+    s = re.sub(r'\*\s*openfl_Alphav\b', '* clamp(openfl_Alphav, 0.0, 1.0)', s)
     return re.sub(r'(?<![.\w])r\b', 'radius_', s)
 
 
