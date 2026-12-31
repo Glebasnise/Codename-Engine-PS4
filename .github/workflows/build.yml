@@ -4,6 +4,12 @@ name: Build PS4 app
 on:
   push:
   workflow_dispatch:
+    inputs:
+      shader_test:
+        description: Shader color test
+        type: choice
+        options: [texture, fp32, none]
+        default: texture
 
 permissions:
   contents: read
@@ -23,6 +29,9 @@ jobs:
       - name: Use chart and music test
         run: |
           cp ps4-test/Main.hx flixel-test/src/Main.hx
+
+          # Lime only renders if the context type is lowercase.
+          sed -i 's/return "OpenGL";/return "opengl";/' compat/patch-lime-ps4.py
 
           # Restore Flixel keyboard support.
           sed -i 's/ -D FLX_NO_KEYBOARD//' flixel-test/generate.sh
@@ -71,6 +80,27 @@ jobs:
           get() { git init -q $1; git -C $1 fetch -q --depth 1 https://github.com/$2 $3; git -C $1 checkout -q FETCH_HEAD; }
           get openfl CodenameCrew/cne-openfl d97b17208de04d6a124f8f939457a4346ed204b3
           get flixel CodenameCrew/cne-flixel 38c0f548e678714b2885f710c2b4454fa2ce7058
+
+      - name: Apply shader color test
+        env:
+          SHADER_TEST: ${{ inputs.shader_test || 'none' }}
+        run: |
+          set -e
+          echo "Shader test: $SHADER_TEST"
+          if [ "$SHADER_TEST" = fp32 ]; then
+            python3 compat/patch-ps4gl-fp32.py libs/work/ps4gl/tools/shadersbC.py
+          elif [ "$SHADER_TEST" = texture ]; then
+            python3 - <<'PY'
+          p = 'compat/make-shaders.py'
+          s = open(p).read()
+          old = "    return s\n\n\ndef main():"
+          new = "    if 'hasTransform' in s:\n" \
+              + "        s = re.sub(r'void main\\(\\)\\s*\\{.*\\}', 'void main() { gl_FragColor = texture2D(bitmap, openfl_TextureCoordv); }', s, flags=re.S)\n" \
+              + old
+          assert s.count(old) == 1
+          open(p, 'w').write(s.replace(old, new))
+          PY
+          fi
 
       - name: Build pkg
         env:
@@ -135,5 +165,5 @@ jobs:
         run: |
           gh release create "app-${{ github.run_number }}" codename-ps4.pkg \
             -R "${{ github.repository }}" \
-            --title "Codename PS4 ${{ github.run_number }}" \
+            --title "Codename PS4 ${{ github.run_number }} (${{ inputs.shader_test || 'none' }})" \
             --notes "HaxeFlixel test on PS4"
