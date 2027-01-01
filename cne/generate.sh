@@ -19,3 +19,4 @@ python3 "$HERE/adapt.py" w/e w/f
 python3 "$HERE/modfix.py" "$HERE" w/f w/e
 HXCPP=$PWD/hxcpp HAXE_STD_PATH=$PWD/haxe/std haxe/haxe -cp "$HERE/src" "$HERE/engine.hxml" || echo "haxe exited non-zero after code generation"
 test -f cne-out/src/funkin/backend/system/Main.cpp && test -f cne-out/src/__main__.cpp
+bash "$HERE/optimize.sh"
