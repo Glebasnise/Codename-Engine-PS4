@@ -4,6 +4,9 @@
 set -e
 : "${OO_PS4_TOOLCHAIN:?}"
 D=$(cd "$(dirname "$0")" && pwd); mkdir -p "$1"; O=$(cd "$1" && pwd); W=$O/work; mkdir -p $W $O/lib
+# big mod stages need more than 1 GiB of textures: give PS4GL 2 GiB of video memory
+sed -i "s/ps4glInit (0)/ps4glInit ((size_t)2048 << 20)/" "$D/../compat/patch-lime-ps4.py"
+grep -q "2048 << 20" "$D/../compat/patch-lime-ps4.py"
 get() { git init -q $W/$1; git -C $W/$1 fetch -q --depth 1 https://github.com/$2 $3; git -C $W/$1 checkout -q FETCH_HEAD; }
 get ogg xiph/ogg 06a5e0262cdc28aa4ae6797627a783b5010440f0
 get vorbis xiph/vorbis 1b75110b5a2754ba1931d82dd83cb822b266a21d
